@@ -1,0 +1,34 @@
+/dts-v1/;
+/plugin/;
+
+/* Exclusive GEMM and simple DMA owner. Root uses 2/2 cells. */
+/ {
+    fragment@0 {
+        target = <&fpga_full>;
+        __overlay__ {
+            #address-cells = <2>;
+            #size-cells = <2>;
+            firmware-name = "GEMM_V2_1.bit.bin";
+        };
+    };
+
+    fragment@1 {
+        target-path = "/";
+        __overlay__ {
+            #address-cells = <2>;
+            #size-cells = <2>;
+
+            gemm-v21@a0000000 {
+                compatible = "vinhpt,kv260-gemm-v2-1";
+                reg = <0x0 0xa0000000 0x0 0x10000>,
+                      <0x0 0xa0010000 0x0 0x10000>,
+                      <0x0 0xa0020000 0x0 0x10000>,
+                      <0x0 0xa0030000 0x0 0x10000>;
+                reg-names = "gemm", "feature", "weight", "result";
+                clock-names = "S_AXI_ACLK";
+                clocks = <&zynqmp_clk 71>;
+                status = "okay";
+            };
+        };
+    };
+};

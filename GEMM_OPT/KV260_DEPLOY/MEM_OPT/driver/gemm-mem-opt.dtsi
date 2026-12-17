@@ -1,0 +1,13 @@
+// Include only with the matching MEM_OPT image. Root uses two address and size cells.
+// Remove or disable all four overlapping legacy nodes in the board device tree.
+/ {
+    gemm-mem-opt@a0000000 {
+        compatible = "vinhpt,kv260-gemm-mem-opt";
+        reg = <0x0 0xa0000000 0x0 0x1000>,
+              <0x0 0xa0010000 0x0 0x10000>,
+              <0x0 0xa0020000 0x0 0x10000>,
+              <0x0 0xa0030000 0x0 0x10000>;
+        reg-names = "gemm", "feature", "weight", "result";
+        status = "okay";
+    };
+};

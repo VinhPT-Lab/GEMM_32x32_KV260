@@ -1,0 +1,26 @@
+{
+  "mode": "mem_opt",
+  "compatible": "vinhpt,kv260-gemm-mem-opt",
+  "firmware_name": "GEMM_V1_MEM_OPT.bit.bin",
+  "firmware_sha256": "0828fc8763bed784e4b0cae39488f77929301ce5957725888388a86a16e1fce8",
+  "xsa_dma_btt_bits": [
+    26,
+    26,
+    26
+  ],
+  "driver": "gemm_mem_opt",
+  "abi": "0x47010102",
+  "status": "RTL_FUNCTIONALLY_VERIFIED",
+  "bit_sha256": "b5b46fb7cfafca9cb15ecf9c6a892f31e600b25e406fdb31cc6e427a488e1bf9",
+  "xsa_sha256": "6b037fff59a8c362f001bc33ea0ed66ef60ed17be8e570e7c3bd21da7db04467",
+  "btt_bits": 26,
+  "live_verified": false,
+  "rtl_mismatch": [
+    "Control_register_file.v"
+  ],
+  "decision": "KEEP CURRENT BITSTREAM",
+  "rtl_identity": "V1_FUNCTIONALLY_COMPATIBLE",
+  "source_identical": false,
+  "routed_checkpoint_equivalence": "UNVERIFIED",
+  "dt_merge": "UNVERIFIED"
+}

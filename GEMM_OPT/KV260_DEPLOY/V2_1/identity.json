@@ -1,0 +1,14 @@
+{
+  "mode": "v21",
+  "compatible": "vinhpt,kv260-gemm-v2-1",
+  "firmware_name": "GEMM_V2_1.bit.bin",
+  "firmware_sha256": "7181ba166754e6515eb9f6d9fbab409d44664c7225fc625446140d0933e3e526",
+  "xsa_dma_btt_bits": [
+    26,
+    26,
+    26
+  ],
+  "driver": "gemm_v21_dual",
+  "abi": "0x47210201",
+  "status": "OFFLINE_VERIFIED"
+}
