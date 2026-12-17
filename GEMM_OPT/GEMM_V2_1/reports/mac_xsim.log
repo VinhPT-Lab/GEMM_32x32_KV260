@@ -1,0 +1,93 @@
+#-----------------------------------------------------------
+# xsim v2022.2 (64-bit)
+# SW Build 3671981 on Fri Oct 14 05:00:03 MDT 2022
+# IP Build 3669848 on Fri Oct 14 08:30:02 MDT 2022
+# Start of session at: Thu Dec 17 08:45:27 2026
+# Process ID: 5400
+# Current directory: D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/build/mac
+# Command line: xsim.exe -mode tcl -source {xsim.dir/verify/xsim_script.tcl}
+# Log file: D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/build/mac/xsim.log
+# Journal file: D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/build/mac\xsim.jou
+# Running On: DESKTOP-RL9VN0K, OS: Windows, CPU Frequency: 2096 MHz, CPU Physical cores: 12, Host memory: 16349 MB
+#-----------------------------------------------------------
+source xsim.dir/verify/xsim_script.tcl
+# xsim {verify} -testplusarg jobs=23 -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+LITE PASS
+DIRECTED PASS
+AXI K=64 config=8 launch_gap=0 stream=4354 total=4362
+Boundary stalls=0
+PASS job=0 chunks=1 cycles=4354 overlap=0
+AXI K=64 config=12 launch_gap=7 stream=637 total=657
+Boundary stalls=6
+PASS job=1 chunks=1 cycles=637 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=4138 total=4150
+Boundary stalls=2
+PASS job=2 chunks=1 cycles=4138 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1726 total=1738
+Boundary stalls=0
+PASS job=3 chunks=1 cycles=1726 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2302 total=2314
+Boundary stalls=0
+PASS job=4 chunks=1 cycles=2302 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=881 total=893
+Boundary stalls=0
+PASS job=5 chunks=1 cycles=881 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1609 total=1621
+Boundary stalls=1
+PASS job=6 chunks=1 cycles=1609 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2407 total=2419
+Boundary stalls=0
+PASS job=7 chunks=1 cycles=2407 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=3205 total=3217
+Boundary stalls=1
+PASS job=8 chunks=1 cycles=3205 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1189 total=1201
+Boundary stalls=0
+PASS job=9 chunks=1 cycles=1189 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2144 total=2156
+Boundary stalls=0
+PASS job=10 chunks=1 cycles=2144 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=3101 total=3113
+Boundary stalls=0
+PASS job=11 chunks=1 cycles=3101 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=4135 total=4147
+Boundary stalls=0
+PASS job=12 chunks=1 cycles=4135 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1520 total=1532
+Boundary stalls=0
+PASS job=13 chunks=1 cycles=1520 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2695 total=2707
+Boundary stalls=0
+PASS job=14 chunks=1 cycles=2695 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=3851 total=3863
+Boundary stalls=0
+PASS job=15 chunks=1 cycles=3851 overlap=0
+AXI K=128 config=12 launch_gap=0 stream=889 total=901
+Boundary stalls=0
+PASS job=16 chunks=2 cycles=889 overlap=81
+AXI K=896 config=12 launch_gap=0 stream=18941 total=18953
+Boundary stalls=1
+PASS job=17 chunks=14 cycles=18941 overlap=3496
+AXI K=896 config=12 launch_gap=0 stream=23176 total=23188
+Boundary stalls=0
+PASS job=18 chunks=14 cycles=23176 overlap=3733
+AXI K=1152 config=12 launch_gap=0 stream=25973 total=25985
+Boundary stalls=0
+PASS job=19 chunks=18 cycles=25973 overlap=4026
+AXI K=2048 config=12 launch_gap=0 stream=68589 total=68601
+Boundary stalls=0
+PASS job=20 chunks=32 cycles=68589 overlap=9815
+AXI K=8192 config=12 launch_gap=0 stream=164992 total=165004
+Boundary stalls=1
+PASS job=21 chunks=128 cycles=164992 overlap=34316
+AXI K=8192 config=12 launch_gap=0 stream=265284 total=265296
+Boundary stalls=0
+PASS job=22 chunks=128 cycles=265284 overlap=40113
+REGRESSION PASS
+$finish called at time : 6117470 ns : File "D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/tb/regression.sv" Line 168
+run: Time (s): cpu = 00:00:00 ; elapsed = 00:26:40 . Memory (MB): peak = 252.953 ; gain = 21.605
+exit
+INFO: xsimkernel Simulation Memory Usage: 20340 KB (Peak: 20340 KB), Simulation CPU Usage: 1588999 ms
+INFO: [Common 17-206] Exiting xsim at Thu Dec 17 09:12:10 2026...

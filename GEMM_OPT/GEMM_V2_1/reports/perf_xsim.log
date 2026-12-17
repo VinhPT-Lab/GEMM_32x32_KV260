@@ -1,0 +1,34 @@
+#-----------------------------------------------------------
+# xsim v2022.2 (64-bit)
+# SW Build 3671981 on Fri Oct 14 05:00:03 MDT 2022
+# IP Build 3669848 on Fri Oct 14 08:30:02 MDT 2022
+# Start of session at: Thu Dec 17 08:46:15 2026
+# Process ID: 11584
+# Current directory: D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/build/perf
+# Command line: xsim.exe -mode tcl -source {xsim.dir/verify/xsim_script.tcl}
+# Log file: D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/build/perf/xsim.log
+# Journal file: D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/build/perf\xsim.jou
+# Running On: DESKTOP-RL9VN0K, OS: Windows, CPU Frequency: 2096 MHz, CPU Physical cores: 12, Host memory: 16349 MB
+#-----------------------------------------------------------
+source xsim.dir/verify/xsim_script.tcl
+# xsim {verify} -testplusarg jobs=6 -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+AXI K=896 config=12 launch_gap=0 stream=18703 total=18715
+PASS job=0 chunks=14 cycles=18703 overlap=3315
+AXI K=896 config=12 launch_gap=0 stream=22799 total=22811
+PASS job=1 chunks=14 cycles=22799 overlap=3315
+AXI K=896 config=12 launch_gap=0 stream=26895 total=26907
+PASS job=2 chunks=14 cycles=26895 overlap=3315
+AXI K=896 config=12 launch_gap=0 stream=30991 total=31003
+PASS job=3 chunks=14 cycles=30991 overlap=3315
+AXI K=64 config=12 launch_gap=0 stream=514 total=526
+PASS job=4 chunks=1 cycles=514 overlap=0
+AXI K=896 config=12 launch_gap=0 stream=7951 total=7963
+PASS job=5 chunks=14 cycles=7951 overlap=3315
+REGRESSION PASS
+$finish called at time : 1086240 ns : File "D:/CuocthiTKVM/CHUNG_KET/GEMM_final_DSP_V2_1/tb/regression.sv" Line 168
+run: Time (s): cpu = 00:00:00 ; elapsed = 00:06:39 . Memory (MB): peak = 251.789 ; gain = 19.730
+exit
+INFO: xsimkernel Simulation Memory Usage: 20376 KB (Peak: 20376 KB), Simulation CPU Usage: 395702 ms
+INFO: [Common 17-206] Exiting xsim at Thu Dec 17 08:52:56 2026...

@@ -1,0 +1,3 @@
+job,chunks,cycles,feature,weight,load,compute,weight_read,drain,wait_cycles,output_cycles,overlap
+          0,          1,       4354,        256,        256,        256,       2048,        256,        768,        257,       2048,          0
+          1,          1,        629,         64,         64,        113,        320,         64,        192,        141,        167,          0
