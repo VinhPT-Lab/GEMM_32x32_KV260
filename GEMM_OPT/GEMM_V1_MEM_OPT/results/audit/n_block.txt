@@ -1,0 +1,15 @@
+117962     \slv_reg3_reg[4]_0 ,
+117989   output [4:0]\slv_reg3_reg[4]_0 ;
+118089   wire [4:0]\slv_reg3_reg[4]_0 ;
+118193        (.I0(\slv_reg3_reg[4]_0 [0]),
+118293        (.I0(\slv_reg3_reg[4]_0 [1]),
+118398        (.I0(\slv_reg3_reg[4]_0 [2]),
+118426        (.I0(\slv_reg3_reg[4]_0 [3]),
+118436        (.I0(\slv_reg3_reg[4]_0 [4]),
+119521         .Q(\slv_reg3_reg[4]_0 [0]),
+119609         .Q(\slv_reg3_reg[4]_0 [1]),
+119697         .Q(\slv_reg3_reg[4]_0 [2]),
+119721         .Q(\slv_reg3_reg[4]_0 [3]),
+119729         .Q(\slv_reg3_reg[4]_0 [4]),
+137923         .\slv_reg3_reg[4]_0 (cfg_n_block_count));
+140943         .\r_cfg_n_block_count_reg[4]_0 (cfg_n_block_count),

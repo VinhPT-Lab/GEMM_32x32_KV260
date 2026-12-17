@@ -1,0 +1,46 @@
+﻿
+Path                                    
+----                                    
+C:\Users\az300\Downloads\GEMM_V1_MEM_OPT
+
+
+
+
+Name                      : Intel(R) Core(TM) i7-14700HX
+NumberOfCores             : 20
+NumberOfLogicalProcessors : 28
+
+
+
+
+
+TotalPhysicalMemory : 16868282368
+
+
+
+
+Name         Free
+----         ----
+C    328898596864
+D     85000712192
+
+
+Vivado in PATH
+where.exe : INFO: Could not find files for the given pattern(s).
+At line:16 char:19
++ "Vivado in PATH"; where.exe vivado 2>&1
++                   ~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO: Could not...ven pattern(s).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Vivado launchers, XPR files and UNISIM before local downloads (C and D recursive PowerShell scan): none found in accessible paths.
+Original non-ASIC FPGA products
+Versions
+Python 3.13.17
+Icarus Verilog version 13.0 (stable) (v13_0)
+vivado/block_design\GEMM_DSP_BD.tcl:set scripts_vivado_version 2022.2
+vivado/block_design\GEMM_DSP_BD.tcl:   create_project project_1 myproj -part xck26-sfvc784-2LV-c
+vivado/block_design\GEMM_DSP_BD.tcl:   set_property BOARD_PART xilinx.com:kv260_som:part0:1.4 [current_project]
+vivado/block_design\GEMM_DSP_BD.tcl:xilinx.com:user:GEMM_DSP_IP:1.0\
+vivado/block_design\GEMM_DSP_BD.tcl:  set GEMM_DSP_IP_0 [ create_bd_cell -type ip -vlnv xilinx.com:user:GEMM_DSP_IP:1.0 GEMM_DSP_IP_0 ]
+vivado/block_design\GEMM_DSP_BD.tcl:    CONFIG.PSU__CRL_APB__PL0_REF_CTRL__FREQMHZ {100} \

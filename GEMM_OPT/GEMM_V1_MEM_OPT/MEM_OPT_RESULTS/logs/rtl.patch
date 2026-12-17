@@ -1,0 +1,139 @@
+--- a/rtl/Buffer_feeder.v
++++ b/rtl/Buffer_feeder.v
+@@ -34,9 +34,9 @@
+     output                                                  o_compute_partial_valid,
+     output                                                  o_compute_partial_last
+ );
+-localparam integer LP_FEATURE_BUFFER_DEPTH = (1 << P_ROW_COUNT_WIDTH);
++localparam integer LP_FEATURE_BUFFER_DEPTH = 128;
+ localparam integer LP_WEIGHT_ADDR_WIDTH = P_N_BLOCK_COUNT_WIDTH + P_ROW_INDEX_WIDTH;
+-localparam integer LP_WEIGHT_BUFFER_DEPTH = (1 << P_N_BLOCK_COUNT_WIDTH) * P_ARRAY_ROWS;
++localparam integer LP_WEIGHT_BUFFER_DEPTH = 128;
+ 
+ 
+ reg [1:0]                                                   state;
+--- a/rtl/GEMM_core.v
++++ b/rtl/GEMM_core.v
+@@ -6,9 +6,9 @@
+     parameter integer                                       P_ARRAY_SIZE = 32,
+     parameter integer                                       P_DATA_WIDTH = 8,
+     parameter integer                                       P_SHIFT_WIDTH = 10,
+-    parameter integer                                       P_WEIGHT_BUFFER_DEPTH = 2400, 
+-    parameter integer                                       P_FEATURE_BUFFER_DEPTH = 2400, 
+-    parameter integer                                       P_OUTPUT_BUFFER_DEPTH = 2400,
++    parameter integer                                       P_WEIGHT_BUFFER_DEPTH = 512, 
++    parameter integer                                       P_FEATURE_BUFFER_DEPTH = 512, 
++    parameter integer                                       P_OUTPUT_BUFFER_DEPTH = 512,
+     parameter integer                                       P_ACCUM_WIDTH = 32,
+     parameter integer                                       P_ROW_COUNT_WIDTH = 9,
+     parameter integer                                       P_K_BLOCK_COUNT_WIDTH = 5,
+--- a/rtl/GEMM_top.v
++++ b/rtl/GEMM_top.v
+@@ -7,9 +7,9 @@
+     parameter integer P_ARRAY_SIZE = 32,
+     parameter integer P_DATA_WIDTH = 8,
+     parameter integer P_SHIFT_WIDTH = 10,
+-    parameter integer P_WEIGHT_BUFFER_DEPTH = 2400,
+-    parameter integer P_FEATURE_BUFFER_DEPTH = 2400,
+-    parameter integer P_OUTPUT_BUFFER_DEPTH = 2400,
++    parameter integer P_WEIGHT_BUFFER_DEPTH = 512,
++    parameter integer P_FEATURE_BUFFER_DEPTH = 512,
++    parameter integer P_OUTPUT_BUFFER_DEPTH = 512,
+     parameter integer P_ACCUM_WIDTH = 32,
+     parameter integer P_ROW_COUNT_WIDTH = 9,
+     parameter integer P_K_BLOCK_COUNT_WIDTH = 5,
+--- a/rtl/In_buffer.v
++++ b/rtl/In_buffer.v
+@@ -8,8 +8,8 @@
+ #(
+     parameter integer                               P_ARRAY_SIZE = 32,
+     parameter integer                               P_DATA_WIDTH = 8,
+-    parameter integer                               P_WEIGHT_BUFFER_DEPTH = 2400, 
+-    parameter integer                               P_FEATURE_BUFFER_DEPTH = 2400,
++    parameter integer                               P_WEIGHT_BUFFER_DEPTH = 512, 
++    parameter integer                               P_FEATURE_BUFFER_DEPTH = 512,
+     parameter integer                               P_ROW_COUNT_WIDTH = 10,
+     parameter integer                               P_K_BLOCK_COUNT_WIDTH = 5,
+     parameter integer                               P_N_BLOCK_COUNT_WIDTH = 5
+@@ -48,7 +48,9 @@
+ );
+ 
+ localparam integer LP_F_ADDR_WIDTH = (P_FEATURE_BUFFER_DEPTH <= 1) ? 1 : $clog2(P_FEATURE_BUFFER_DEPTH);
++localparam integer LP_F_COUNT_WIDTH = $clog2(P_FEATURE_BUFFER_DEPTH + 1);
+ localparam integer LP_W_ADDR_WIDTH = (P_WEIGHT_BUFFER_DEPTH <= 1) ? 1 : $clog2(P_WEIGHT_BUFFER_DEPTH);
++localparam integer LP_W_COUNT_WIDTH = $clog2(P_WEIGHT_BUFFER_DEPTH + 1);
+ localparam integer LP_LOG_A_SIZE = (P_ARRAY_SIZE <= 1) ? 1 : $clog2(P_ARRAY_SIZE);
+ 
+ wire w_start_readout;
+@@ -61,13 +63,13 @@
+ reg [P_ARRAY_SIZE * P_DATA_WIDTH - 1:0] r_weight_buffer_mem [P_WEIGHT_BUFFER_DEPTH - 1 : 0];
+  
+ reg [1:0]                                    state;
+-reg [LP_W_ADDR_WIDTH-1:0]                    r_weight_words_expected;
+-reg [LP_F_ADDR_WIDTH-1:0]                    r_feature_words_expected; 
+-
+-reg [LP_F_ADDR_WIDTH-1:0]                    r_feature_write_count;
++reg [LP_W_COUNT_WIDTH-1:0]                    r_weight_words_expected;
++reg [LP_F_COUNT_WIDTH-1:0]                    r_feature_words_expected; 
++
++reg [LP_F_COUNT_WIDTH-1:0]                    r_feature_write_count;
+ reg [LP_F_ADDR_WIDTH-1:0]                    r_feature_write_addr;
+ 
+-reg [LP_W_ADDR_WIDTH-1:0]                    r_weight_write_count;
++reg [LP_W_COUNT_WIDTH-1:0]                    r_weight_write_count;
+ reg [LP_W_ADDR_WIDTH-1:0]                    r_weight_write_addr;
+ 
+ reg [LP_F_ADDR_WIDTH-1:0]                    r_buffer_feature_count;
+--- a/rtl/Out_buffer.v
++++ b/rtl/Out_buffer.v
+@@ -3,7 +3,7 @@
+ module OutputBuffer
+ #(              
+     parameter integer                                        P_DATA_WIDTH = 8,
+-    parameter integer                                        P_OUTPUT_BUFFER_DEPTH = 2400,
++    parameter integer                                        P_OUTPUT_BUFFER_DEPTH = 512,
+     parameter integer                                        P_ACCUM_WIDTH = 32,
+     parameter integer                                        P_ARRAY_SIZE =  32,
+     parameter integer                                        P_SHIFT_WIDTH = 20,
+@@ -31,10 +31,11 @@
+ );
+ 
+ localparam integer LP_OUT_ADDR_WIDTH = (P_OUTPUT_BUFFER_DEPTH <= 1) ? 1 : $clog2(P_OUTPUT_BUFFER_DEPTH);
++localparam integer LP_OUT_COUNT_WIDTH = $clog2(P_OUTPUT_BUFFER_DEPTH + 1);
+ 
+ (*ram_style="block"*) reg  [P_ARRAY_SIZE*P_ACCUM_WIDTH-1:0]                  r_output_buffer_mem [P_OUTPUT_BUFFER_DEPTH-1 : 0];
+ 
+-reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_result_words_expected;
++reg  [LP_OUT_COUNT_WIDTH-1:0]                                             r_result_words_expected;
+ reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_accum_read_addr;
+ reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_accum_write_addr;
+ wire [P_ARRAY_SIZE*(P_ROW_INDEX_WIDTH+P_DATA_WIDTH*2)-1:0]                            w_partial_sum;
+@@ -49,14 +50,14 @@
+ reg                                                                      r_output_mem_valid_d1;
+ reg                                                                      r_output_mem_valid_d2;
+ wire                                                                     w_output_mem_last_d2;
+-reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_output_mem_count;
+-reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_output_mem_count_d1;
++reg  [LP_OUT_COUNT_WIDTH-1:0]                                             r_output_mem_count;
++reg  [LP_OUT_COUNT_WIDTH-1:0]                                             r_output_mem_count_d1;
+ 
+ 
+ wire [P_ARRAY_SIZE*P_ACCUM_WIDTH-1:0]                                          w_output_mem_data;
+ reg  [P_ARRAY_SIZE*P_ACCUM_WIDTH-1:0]                                          r_output_mem_data_d1;
+ wire [P_ARRAY_SIZE * P_DATA_WIDTH -1:0]                                          w_quantized_result_data;
+-reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_result_word_count;
++reg  [LP_OUT_COUNT_WIDTH-1:0]                                             r_result_word_count;
+ 
+ reg  [LP_OUT_ADDR_WIDTH-1:0]                                             r_output_mem_write_addr;
+ reg  [P_ARRAY_SIZE*P_ACCUM_WIDTH-1:0]                                          r_output_mem_write_data;
+@@ -205,7 +206,9 @@
+ end
+ 
+ always @(*) begin
+-    if(i_partial_valid)
++    if (i_partial_valid && r_accum_write_addr == P_OUTPUT_BUFFER_DEPTH - 1)
++        r_accum_read_addr = 0; // no next word to prefetch
++    else if(i_partial_valid)
+         r_accum_read_addr = r_accum_write_addr + 1;
+     else 
+         r_accum_read_addr = r_accum_write_addr;

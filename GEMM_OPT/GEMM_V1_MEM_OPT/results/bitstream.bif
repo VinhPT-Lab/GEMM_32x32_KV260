@@ -1,0 +1,4 @@
+all:
+{
+  GEMM_V1_MEM_OPT.bit
+}
