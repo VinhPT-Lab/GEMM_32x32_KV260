@@ -106,6 +106,9 @@ Lỗi Tcl giữa một bước in `ERROR_STOP: bước ...` và dừng flow, kh�
 
 ## 6. Floorplan chip (ước lượng)
 
+![plan](plan_estimate_openram.svg)
+
+Hình trên: SRAM OpenRAM, row giả định 1996,8 um (die 5,91 mm²). Mức 1,20 um²/bit: [plan_estimate.svg](plan_estimate.svg) (4,59 mm²).
 Hình thật sau bước 02: `runs/chip/rpt/plan.svg`.
 
 - Trên: 4 RAM weight. Trái: 4 RAM feature + kênh 80 um cho thanh ghi lệch hàng. Giữa: 32 row, row 0 trên cùng.
