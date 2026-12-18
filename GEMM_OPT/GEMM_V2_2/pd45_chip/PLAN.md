@@ -85,7 +85,7 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
 - Trên: 4 RAM weight. Trái: 4 RAM feature + kênh 40 um cho thanh ghi lệch hàng. Giữa: 32 row, row 0 trên cùng.
   Dưới mảng: dải cell lệch cột/cộng dồn. Đáy: 13 RAM accumulator.
 - Số trên giả định row 1203 x 32,5 um và 120.000 um² cell mức chip.
-  SRAM 3,72 um²/bit (OpenRAM, mặc định): die khoảng 2,07 x 2,74 mm = 5,7 mm², core 4,0 mm².
+  SRAM theo OpenRAM (mặc định): die khoảng 2,00 x 2,74 mm = 5,5 mm², core 3,85 mm².
   SRAM 1,20 um²/bit (mức thương mại): die khoảng 1,80 x 1,95 mm = 3,5 mm², core 2,25 mm². Cả hai không bị pad-limited.
   Hình vẽ là mức 1,20.
   Số thật nằm trong `runs/chip/summary.txt`.
@@ -102,7 +102,8 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
 ## 8. Giới hạn phải ghi trong báo cáo
 
 - Pad (nếu không có giolib045) và SRAM là abstract tự tạo bằng `abstract/gen.py`, không phải IP thật.
-  Diện tích SRAM lấy từ OpenRAM 1.2.48 + FreePDK45 (macro 64x256 hai cổng: 254 x 240 um, 3,72 um²/bit, gồm vòng nguồn).
+  Diện tích SRAM lấy từ OpenRAM 1.2.48 + FreePDK45, macro hai cổng gồm vòng nguồn:
+  64x256 = 254 x 240 um (3,72 um²/bit), 64x512 = 416 x 248 um (3,15 um²/bit). Tổng 21 RAM khoảng 1,45 mm².
   FreePDK45 khác GPDK045 nên đây là ngoại suy; OpenRAM kém đặc hơn SRAM thương mại, nên đây là cận trên.
   Báo kèm mức 1,20 um²/bit làm cận dưới. Hình dạng macro (rộng 105 um với 64x256) vẫn là giả định.
   Timing SRAM giữ giả định thận trọng: clk->Q 1,2 ns ở SS. OpenRAM chỉ ra 0,34 ns, vì máy không có SPICE nên đó là mô hình giải tích.

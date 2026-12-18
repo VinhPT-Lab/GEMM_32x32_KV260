@@ -16,5 +16,5 @@ export CLK_PERIOD=${CLK_PERIOD:-10.0}              # ns, chung cho row và chip
 export CORES=${CORES:-8}
 # Thang mật độ của row, thử từ cao xuống: mức đầu tiên sạch timing + DRC + antenna được chọn
 export ROW_UTILS=${ROW_UTILS:-"93 90 88 85 82 80 75"}
-export SRAM_UM2_PER_BIT=${SRAM_UM2_PER_BIT:-3.72}  # um2/bit RAM abstract: 3.72 đo bằng OpenRAM FreePDK45; 1.20 = mức SRAM thương mại (lạc quan)
+export SRAM_UM2_PER_BIT=${SRAM_UM2_PER_BIT:-}  # trống: mật độ OpenRAM FreePDK45 từng macro (3,15 / 3,72 um2/bit); 1.20 = mức SRAM thương mại
 export INNOVUS_OPTS=${INNOVUS_OPTS:-"-stylus -no_gui"}

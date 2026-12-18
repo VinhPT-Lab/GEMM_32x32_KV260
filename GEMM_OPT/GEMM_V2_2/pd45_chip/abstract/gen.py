@@ -5,14 +5,17 @@ python3 abstract/gen.py OUT_DIR STD_LEF SS_LIB TT_LIB FF_LIB [GIO_LEF]
 - Reads the standard-cell LEF (site, routing layers, filler/decap/ICG/tie cell names) and the
   three .lib headers (units, operating conditions), so the abstracts match the kit.
 - SRAM size and timing are ASSUMPTIONS (no 45nm memory compiler on the server): area per bit
-  SRAM_UM2_PER_BIT, clock-to-Q and setup below. Change them here, nowhere else.
+  SRAM_DENSITY, clock-to-Q and setup below. Change them here, nowhere else.
 - Pads: if GIO_LEF (Cadence giolib045) is given its real pad sizes are used, else abstract pads
   with the same cell and pin names (PADDI: PAD->Y, PADDO: A->PAD) are written.
 """
 import math, os, re, sys
 
-# 3.72: OpenRAM 1.2.48, FreePDK45, 64x256 1rw1r (60,939 um2 incl. supply ring, 18/12/2026). 1.20: commercial-like guess
-SRAM_UM2_PER_BIT = float(os.environ.get('SRAM_UM2_PER_BIT', '3.72'))
+# OpenRAM 1.2.48, FreePDK45, 1rw1r, incl. supply ring (18/12/2026): 64x256 254.0x240.0 um, 64x512 415.9x247.9 um.
+# Env SRAM_UM2_PER_BIT overrides both (1.20 = commercial-like lower bound).
+SRAM_DENSITY = {'GEMM_RAM_64X512': 3.15, 'GEMM_RAM_64X256': 3.72}
+if os.environ.get('SRAM_UM2_PER_BIT'):
+    SRAM_DENSITY = dict.fromkeys(SRAM_DENSITY, float(os.environ['SRAM_UM2_PER_BIT']))
 SRAM_SHAPE = {'GEMM_RAM_64X512': 280.0, 'GEMM_RAM_64X256': 0.0}        # fixed height (um); 0 = fixed width below
 SRAM_WIDTH_256 = 105.0                                                  # 13 accumulator macros side by side
 SRAM_SS = dict(clk_q=1.20, setup=0.25, hold=0.05, period=2.5, tran=0.15, cap=0.005, leak_nw=20000.0)
@@ -206,7 +209,7 @@ def main():
         sys.exit('ERROR: routing layer directions do not alternate: %s' % dirs)
     rams = {}
     for name, aw in (('GEMM_RAM_64X512', 9), ('GEMM_RAM_64X256', 8)):
-        area = 64*(1 << aw)*SRAM_UM2_PER_BIT
+        area = 64*(1 << aw)*SRAM_DENSITY[name]
         h = SRAM_SHAPE[name] or area/SRAM_WIDTH_256
         w = math.ceil(area/h/tech['site'][1])*tech['site'][1]
         h = math.ceil(area/w/tech['site'][2])*tech['site'][2]
