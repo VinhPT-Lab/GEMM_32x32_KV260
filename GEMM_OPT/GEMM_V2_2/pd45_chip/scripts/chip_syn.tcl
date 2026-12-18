@@ -26,11 +26,11 @@ gen_chip_sdc [file join $RUN out input.sdc]
 read_sdc [file join $RUN out input.sdc]
 
 # giữ nguyên macro: 32 row, 21 RAM, 60 pad
-foreach c {ProcessingElementRow GEMM_RAM_64X512 GEMM_RAM_64X256 PADDI PADDO} {
+foreach c {ProcessingElementRow GEMM_RAM_64X512 GEMM_RAM_64X256 GEMM_RAM_64X256W PADDI PADDO} {
     try_cmd {set_db [get_db insts -if ".base_cell.name == $c"] .preserve true}
 }
 set n_rows [llength [get_db insts -if {.base_cell.name == ProcessingElementRow}]]
-set n_ram  [llength [get_db insts -if {.base_cell.name == GEMM_RAM_64X512 || .base_cell.name == GEMM_RAM_64X256}]]
+set n_ram  [llength [get_db insts -if {.base_cell.name == GEMM_RAM_64X512 || .base_cell.name == GEMM_RAM_64X256 || .base_cell.name == GEMM_RAM_64X256W}]]
 set n_pad  [llength [get_db insts -if {.base_cell.name == PADDI || .base_cell.name == PADDO}]]
 puts "macros: rows=$n_rows ram=$n_ram pads=$n_pad"
 if {$n_rows != 32 || $n_ram != 21 || $n_pad != 60} { puts "ERROR_STOP: cần 32 row, 21 RAM, 60 pad"; exit 2 }

@@ -17,6 +17,7 @@ proc chip_plan {row_w row_h std_area} {
     set sw $TECH(site_w); set sh $TECH(site_h)
     lassign $RAM(GEMM_RAM_64X512) fw fh
     lassign $RAM(GEMM_RAM_64X256) aw ah
+    lassign $RAM(GEMM_RAM_64X256W) ww wh
     set G $CFG(edge); set GM $CFG(halo); set CH $CFG(chan)
     set rows [expr {round($row_h/$sh)}]
     if {$rows % 2 != 1} { error "ERROR_STOP: row cao $rows hàng cell, phải lẻ (xem ROW_SITES)" }
@@ -33,16 +34,17 @@ proc chip_plan {row_w row_h std_area} {
     set feat_top [expr {[lindex $feat end] + $fh}]
     set xa [snap [expr {$fx + $fw + $GM + $CH}] $sw]
     set wx {}; set x $xa
-    for {set k 0} {$k < 4} {incr k} { lappend wx $x; set x [snap [expr {$x + $aw + $GM}] $sw] }
-    set core_w [snap [expr {max($acc_right, $xa + $row_w, [lindex $wx end] + $aw) + $G}] $sw]
-    # vùng cell dưới mảng: đủ để cả chip đạt mật độ cell CFG(std_util)
-    set fixed [expr {17*($aw+$GM)*($ah+$GM) + 4*($fw+$GM)*($fh+$GM) + 32*$row_w*$row_h}]
+    for {set k 0} {$k < 4} {incr k} { lappend wx $x; set x [snap [expr {$x + $ww + $GM}] $sw] }
+    set core_w [snap [expr {max($acc_right, $xa + $row_w, [lindex $wx end] + $ww) + $G}] $sw]
+    # vùng cell dưới mảng: đủ để cả chip đạt mật độ cell CFG(std_util). Phần không đặt được cell = RAM kèm halo
+    # + cả khối mảng kèm halo (blockage cứng blk_array phủ luôn khe giữa các row), không chỉ 32 row
+    set fixed [expr {13*($aw+$GM)*($ah+$GM) + 4*($ww+$GM)*($wh+$GM) + 4*($fw+$GM)*($fh+$GM) + ($row_w+$GM)*($Ha+$GM)}]
     set need [expr {$std_area / $CFG(std_util)}]
-    set above [expr {$Ha + $GM + $ah + $G}]
+    set above [expr {$Ha + $GM + $wh + $G}]
     set Hd [expr {max($CFG(deskew_min), ($need + $fixed)/$core_w - $acc_top - $GM - $above)}]
     set ya [snap [expr {$acc_top + $GM + $Hd}] [expr {2*$sh}]]
     set wy [snap [expr {$ya + $Ha + $GM}] $sh]
-    set core_h [snap [expr {max($wy + $ah, $feat_top) + $G}] $sh]
+    set core_h [snap [expr {max($wy + $wh, $feat_top) + $G}] $sh]
 
     # pad: 4 cạnh, mỗi cạnh tín hiệu + nguồn; nới core nếu cạnh không đủ dài
     set nsig [llength $CFG(signals)]
@@ -59,13 +61,14 @@ proc chip_plan {row_w row_h std_area} {
     set PLAN(core) [list $m $m [expr {$m + $core_w}] [expr {$m + $core_h}]]
     set PLAN(margin) $m
     set PLAN(Hd) $Hd
+    set PLAN(std_area) $std_area
 
     set M {}
     for {set k 0} {$k < 13} {incr k} { lappend M [list acc$k GEMM_RAM_64X256 [expr {$m + [lindex $acc $k]}] [expr {$m + $acc_y}] $aw $ah R0] }
     for {set k 0} {$k < 4} {incr k} {
         lappend M [list feat$k GEMM_RAM_64X512 [expr {$m + $fx}] [expr {$m + [lindex $feat $k]}] $fw $fh R0]
         # MX: lật dọc, chân (cạnh trên của RAM) quay xuống đỉnh mảng -> dây weight ngắn
-        lappend M [list wgt$k GEMM_RAM_64X256 [expr {$m + [lindex $wx $k]}] [expr {$m + $wy}] $aw $ah MX]
+        lappend M [list wgt$k GEMM_RAM_64X256W [expr {$m + [lindex $wx $k]}] [expr {$m + $wy}] $ww $wh MX]
     }
     for {set r 0} {$r < 32} {incr r} {
         lappend M [list row$r ProcessingElementRow [expr {$m + $xa}] [expr {$m + $ya + (31 - $r)*$pitch}] $row_w $row_h R0]
@@ -108,10 +111,10 @@ proc chip_plan {row_w row_h std_area} {
     # vùng chỉ có cell (cho sọc Metal4 nối rail Metal1 lên lưới nguồn), toạ độ tuyệt đối
     set R {}
     foreach box [list \
-        [list $G [expr {$acc_top + $GM}] [expr {$core_w - $G}] [expr {$ya - $GM}]] \
-        [list [expr {$fx + $fw + $GM}] [expr {$acc_top + $GM}] [expr {$xa - $GM}] [expr {$core_h - $G}]] \
-        [list $G [expr {$feat_top + $GM}] [expr {$xa - $GM}] [expr {$core_h - $G}]] \
-        [list [expr {[lindex $wx end] + $aw + $GM}] [expr {$ya + $Ha + $GM}] [expr {$core_w - $G}] [expr {$core_h - $G}]] \
+        [list [expr {$fx + $fw + $GM}] [expr {$acc_top + $GM}] [expr {$core_w - $G}] [expr {$ya - $GM}]] \
+        [list [expr {$fx + $fw + $GM}] [expr {$ya - $GM}] [expr {$xa - $GM}] [expr {$core_h - $G}]] \
+        [list $G [expr {$feat_top + $GM}] [expr {$fx + $fw + $GM}] [expr {$core_h - $G}]] \
+        [list [expr {[lindex $wx end] + $ww + $GM}] [expr {$ya + $Ha + $GM}] [expr {$core_w - $G}] [expr {$core_h - $G}]] \
         [list [expr {$xa + $row_w + $GM}] [expr {$ya - $GM}] [expr {$core_w - $G}] [expr {$ya + $Ha + $GM}]]] {
         lassign $box x0 y0 x1 y1
         if {$x1 - $x0 >= 10 && $y1 - $y0 >= 10} { lappend R [list [expr {$m+$x0}] [expr {$m+$y0}] [expr {$m+$x1}] [expr {$m+$y1}]] }
@@ -144,7 +147,7 @@ proc plan_boxes {} {
     return $b
 }
 proc plan_check {} {
-    global PLAN
+    global PLAN CFG
     lassign $PLAN(die) dw dh
     lassign $PLAN(core) cx0 cy0 cx1 cy1
     set b [plan_boxes]
@@ -161,6 +164,27 @@ proc plan_check {} {
             lassign [lindex $b $j] m u0 v0 u1 v1 k
             set e [expr {$h + $k - 1e-6}]
             if {$x0 < $u1+$e && $u0 < $x1+$e && $y0 < $v1+$e && $v0 < $y1+$e} { error "ERROR_STOP: $n chồng lên $m" }
+        }
+    }
+    # mật độ cell tính độc lập từ toạ độ đã đặt: core trừ RAM kèm halo, trừ cả khối mảng kèm halo (blockage cứng).
+    # Phần trống còn lại (>= 1 - CFG(std_util)) dành cho buffer CTS, sửa hold, ECO, decap, filler.
+    set GM $CFG(halo); set blocked 0
+    foreach mac $PLAN(macros) {
+        lassign $mac n c x y w h
+        if {![string match row* $n]} { set blocked [expr {$blocked + ($w+$GM)*($h+$GM)}] }
+    }
+    lassign $PLAN(array) ax0 ay0 ax1 ay1
+    set blocked [expr {$blocked + ($ax1-$ax0+$GM)*($ay1-$ay0+$GM)}]
+    set PLAN(util) [expr {$PLAN(std_area) / (($cx1-$cx0)*($cy1-$cy0) - $blocked)}]
+    if {$PLAN(util) > $CFG(std_util) + 0.02} { error "ERROR_STOP: mật độ cell [format %.2f $PLAN(util)] vượt mục tiêu $CFG(std_util): không đủ chỗ cho buffer/ECO/decap/filler" }
+    # vùng chỉ có cell không được đè lên macro (sọc Metal4 của vùng này sẽ cắt qua macro) hay lên nhau (sọc kép)
+    set rb {}; foreach r $PLAN(std_regions) { lappend rb [concat region $r] }
+    foreach r $PLAN(std_regions) {
+        lassign $r x0 y0 x1 y1
+        set rb [lrange $rb 1 end]
+        foreach x [concat $b $rb] {
+            lassign $x n u0 v0 u1 v1
+            if {$x0 < $u1-1e-6 && $u0 < $x1-1e-6 && $y0 < $v1-1e-6 && $v0 < $y1-1e-6} { error "ERROR_STOP: vùng cell $r đè lên $n" }
         }
     }
 }

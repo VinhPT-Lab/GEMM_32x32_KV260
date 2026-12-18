@@ -17,3 +17,6 @@ endmodule
 module GEMM_RAM_64X256(input wire CLK,WEN,input wire [7:0] WA,input wire [63:0] D,input wire REN,input wire [7:0] RA,output wire [63:0] Q);
  gemm_ram_model #(8) m(CLK,WEN,WA,D,REN,RA,Q);
 endmodule
+module GEMM_RAM_64X256W(input wire CLK,WEN,input wire [7:0] WA,input wire [63:0] D,input wire REN,input wire [7:0] RA,output wire [63:0] Q);
+ gemm_ram_model #(8) m(CLK,WEN,WA,D,REN,RA,Q);
+endmodule

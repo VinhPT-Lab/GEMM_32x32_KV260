@@ -48,7 +48,7 @@ module tile(
  memory feature_ram(clk,fa,{lb,fc[7:0]},f,compute && step>=31 && step<m+8'd31,
                     {cb,fbase+step-8'd31},features);
  wire [7:0] wr_index=wbase+{1'b0,block_id[1:0],step[4:0]};
- memory #(256,8) weight_ram(clk,wa,{lb,wc[6:0]},w,compute && step<32,
+ memory #(256,8,1) weight_ram(clk,wa,{lb,wc[6:0]},w,compute && step<32,
                    {cb,wr_index[6:0]},weights);
  wire [31:0] row_load=(compute && step>=1 && step<=32) ? (32'b1 << (step-1'b1)) : 0;
  wire [671:0] sums;

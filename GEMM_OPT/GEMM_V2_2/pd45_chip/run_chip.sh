@@ -1,6 +1,7 @@
 #!/bin/bash
 # run_chip.sh - chip GEMM32 45nm từ RTL tới signoff, có ring pad.
-#   ./run_chip.sh                     chạy hết: preflight abstract row syn pnr report
+#   ./run_chip.sh                     chạy hết: check preflight abstract row syn pnr report
+#   ./run_chip.sh check               chỉ kiểm môi trường (tool, license, thư viện, đĩa...), vài giây
 #   ./run_chip.sh row                 chỉ một bước (có thể ghi nhiều bước, cách nhau dấu cách)
 #   FROM=05 ./run_chip.sh pnr         chạy lại Innovus chip từ bước 05 (đọc db của 04)
 #   TO=02 ./run_chip.sh pnr           dừng sau bước 02 (xem floorplan + ring pad trước)
@@ -15,6 +16,8 @@ export TECH_TCL=$R/abstract/tech.tcl PDK=gpdk045
 die() { echo "!! $*"; exit 1; }
 # log cũ của cùng tool chuyển vào log/old/<giờ>/: grep chỉ thấy lần chạy này (Innovus/Genus không tự xoá log cũ)
 fresh() { local d; d=$(dirname "$1")/old/$(date +%Y%m%d_%H%M%S); for f in "$1".log* "$1".cmd*; do [ -e "$f" ] && mkdir -p "$d" && mv "$f" "$d/"; done; return 0; }
+
+st_check() { bash "$ROOT/tools/check_env.sh" || die "môi trường chưa đủ: sửa các dòng FAIL ở trên"; }
 
 st_preflight() {
     for t in genus innovus python3; do command -v $t >/dev/null || die "không có lệnh $t trong PATH (module load ...?)"; done
@@ -61,6 +64,11 @@ st_row() {
 
 st_syn() {
     [ -f "$R/row/chosen.txt" ] || die "chưa có row cứng: chạy bước row trước"
+    # hình RAM theo row đã chọn (chỉ biết sau bước row): RAM weight phủ đúng đỉnh mảng (mỗi RAM trên 8 cột
+    # PE nó cấp), cột RAM feature cao tới đỉnh RAM weight, hàng RAM accumulator rộng tới mép phải mảng
+    local shapes
+    shapes=$(ROW_MACRO="$R/row/macro.txt" st_abstract) || die "sinh lại abstract theo $R/row/macro.txt không được (xem lỗi ở trên)"
+    echo "== $(echo "$shapes" | grep "^RAM shapes")"
     rm -f "$R/chip/out/chip.v" "$R/chip/out/chip.sdc"; fresh "$R/chip/log/genus"
     (cd "$R/chip" && genus -no_gui -files "$ROOT/scripts/chip_syn.tcl" -log "$R/chip/log/genus" < /dev/null) || true
     grep -h "ERROR_STOP\|^macros:" "$R"/chip/log/genus.log* 2>/dev/null || true
@@ -87,9 +95,9 @@ st_report() {
     echo "==== $(grep -c WARNING_TRY "$R/log/warnings_try.txt" || true) lệnh lệch version (đã bỏ qua): $R/log/warnings_try.txt"
 }
 
-STAGES=${*:-preflight abstract row syn pnr report}
+STAGES=${*:-check preflight abstract row syn pnr report}
 for s in $STAGES; do
-    type "st_$s" >/dev/null 2>&1 || die "không có bước '$s' (preflight abstract row syn pnr report)"
+    type "st_$s" >/dev/null 2>&1 || die "không có bước '$s' (check preflight abstract row syn pnr report)"
     echo; echo "######## $s  $(date '+%F %T')"
     "st_$s"
 done

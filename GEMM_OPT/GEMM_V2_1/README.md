@@ -15,3 +15,7 @@ Install Python 3 and NumPy. Set XILINX_VIVADO and put Vivado simulation tools on
 From this directory use Vivado 2022.2, xck26-sfvc784-2LV-c and KV260 SOM board files 1.4. Run **vivado -mode batch -source vivado/build.tcl** in a clean copy. The script imports the captured [block design](vivado/GEMM_DSP_BD.bd), registers the packaged [IP](ip/component.xml), generates the wrapper and requests a bitstream and XSA in build/. Board clocks and interfaces come from the BD and IP constraints. Inspect IP status, generated paths, clock constraints and address assignments before accepting a new image. This reconstruction entry point is untested. Rebuilt artifacts require new identity verification.
 
 See [implementation evidence](results/) and [synthesis provenance](results/ip_synthesis.txt). Decompress methodology.rpt.gz with gzip. Check SHA256SUMS from inside each of ip/ and results/. The source-deployment.sha256 file records the original board directory layout and is archival. Use the manifests under KV260_DEPLOY for transfer.
+
+## PD Innovus 45nm
+
+Flow PD (GPDK045, ring pad) giống bản V2.2: xem [PD45_README.md](PD45_README.md).

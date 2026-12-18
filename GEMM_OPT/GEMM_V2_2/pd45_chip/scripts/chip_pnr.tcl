@@ -109,7 +109,7 @@ proc s02_floorplan {} {
     chip_plan $rw $rh $std
     lassign $PLAN(die) dw dh
     set m $PLAN(margin)
-    puts "PLAN: row $rw x $rh, std cell area $std um2 -> die $dw x $dh, pad_limited=$PLAN(pad_limited)"
+    puts "PLAN: row $rw x $rh, std cell area $std um2 -> die $dw x $dh, pad_limited=$PLAN(pad_limited), std_util=[format %.2f $PLAN(util)]"
     plan_svg [file join $R plan.svg]
     create_floorplan -site $TECH(site) -die_size [list $dw $dh $m $m $m $m]
 
@@ -146,7 +146,7 @@ proc s02_floorplan {} {
         if {![regexp {g_pe_row\D*(\d+)} $n -> r]} { error "ERROR_STOP: không đọc được chỉ số row từ $n" }
         set rowinst($r) $n
     }
-    foreach i [get_db insts -if {.base_cell.name == GEMM_RAM_64X512 || .base_cell.name == GEMM_RAM_64X256}] {
+    foreach i [get_db insts -if {.base_cell.name == GEMM_RAM_64X512 || .base_cell.name == GEMM_RAM_64X256 || .base_cell.name == GEMM_RAM_64X256W}] {
         set n [get_db $i .name]
         if {![regexp {(feature_ram|weight_ram|accumulator).*slices\D*(\d+)} $n -> which k]} { error "ERROR_STOP: không nhận ra RAM $n" }
         set raminst([dict get {feature_ram feat weight_ram wgt accumulator acc} $which]$k) $n
@@ -168,7 +168,7 @@ proc s02_floorplan {} {
     set f [open [file join $RUN out plan_std_area.txt] w]; puts -nonewline $f $std; close $f
     try_cmd {check_floorplan -out_file $R/floorplan.rpt}
     set unplaced [llength [get_db insts -if {(.base_cell.class == block || .base_cell.class == pad) && .place_status != fixed}]]
-    gate 02_floorplan [expr {$unplaced == 0}] "die=${dw}x${dh} unplaced_macros_or_pads=$unplaced"
+    gate 02_floorplan [expr {$unplaced == 0}] "die=${dw}x${dh} std_util=[format %.2f $PLAN(util)] unplaced_macros_or_pads=$unplaced"
 }
 
 # ============================== 03 power =====================================
@@ -306,6 +306,8 @@ proc unfill_all {} {
 proc s08_finish {} {
     global CELLS R
     try_cmd {route_design -via_opt}
+    # giãn dây như row flow (07_finish) và tài liệu Innovus-flow ("Optimize Wire"); timing/DRC đo lại ngay dưới
+    try_cmd {route_design -wire_opt}
     # filler sau cùng: ECO cần chỗ trống để phóng cell
     try_cmd {set_db add_fillers_check_drc true}
     fill_all

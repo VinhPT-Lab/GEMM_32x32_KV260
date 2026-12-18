@@ -20,11 +20,13 @@ Chép thêm `gpdk045_v_6_0.tar.gz` (409 MB, không có trên GitHub).
 
 ## 2. Chạy
 
+    ./run_chip.sh check              # vài giây, không cần license: tool, license, LEF/lib, QRC, CRLF, đĩa, CORES
+                                     # FAIL thì sửa config.sh (hoặc module load) rồi chạy lại tới khi fail=0
     ./run_chip.sh preflight          # vài giây: có đủ tool, file, lệnh Innovus không
     nohup ./run_chip.sh > run.log 2>&1 &
     tail -f run.log
 
-`./run_chip.sh` chạy lần lượt `preflight abstract row syn pnr report`. Chạy lại một phần:
+`./run_chip.sh` chạy lần lượt `check preflight abstract row syn pnr report`. Chạy lại một phần:
 
 | Muốn | Lệnh |
 |---|---|
@@ -42,17 +44,18 @@ Lỗi Tcl giữa một bước in `ERROR_STOP: bước ...` và dừng flow, kh�
 
 | Bước | Làm gì | Đạt khi | Không đạt thì |
 |---|---|---|---|
+| check | `tools/check_env.sh`: tool trong PATH, python3 >= 3.6, license, PDK_DIR/LEF/3 lib (đủ lớp, cell FILL/TIE...), QRC, GIO_LEF, thử gen.py, CRLF, ghi được runs/, đĩa, CORES | In `CHECK_ENV fail=0` | Gửi toàn bộ chữ in ra |
 | preflight | Kiểm genus/innovus/python3, LEF, 3 lib, tên lệnh Innovus | In `PREFLIGHT_OK` | Gửi `runs/log/preflight.log` |
 | abstract | `abstract/gen.py` đọc LEF/lib thật, sinh LEF+LIB cho SRAM, pad, `tech.tcl` (site, lớp, filler, ICG...) | Có `runs/abstract/tech.tcl` | Lỗi đơn vị lib: gen.py cần 1ns/1pF |
 | row | Cứng hoá `ProcessingElementRow`, thang mật độ 93 -> 75%, lấy mức **đầu tiên** sạch | `tools/row_ok.py`: setup/hold 3 góc >= 0, DRC 0, antenna 0, có LEF + 3 lib | Hết thang: gửi dòng `ROW FAIL` của từng mức |
-| syn | Genus chip: pad + gemm_io + GEMM_top, row/RAM/pad là macro | 32 row, 21 RAM, 60 pad, không có instance thiếu định nghĩa | `runs/chip/rpt/syn_unresolved.rpt` |
-| pnr 02 | Floorplan theo `scripts/plan.tcl`, ring pad, đặt macro, chặn cell trong mảng | Mọi macro và pad `fixed` | `ERROR_STOP` ghi rõ tên pad/RAM không tìm thấy |
+| syn | Sinh lại abstract với hình RAM khớp row (log in `== RAM shapes: ...`), rồi Genus chip: pad + gemm_io + GEMM_top, row/RAM/pad là macro | 32 row, 21 RAM, 60 pad, không có instance thiếu định nghĩa | `runs/chip/rpt/syn_unresolved.rpt` |
+| pnr 02 | Floorplan theo `scripts/plan.tcl`, ring pad, đặt macro, chặn cell trong mảng | Mọi macro và pad `fixed`; mật độ cell mức chip `std_util` <= 0,72 | `ERROR_STOP` ghi rõ tên pad/RAM không tìm thấy |
 | pnr 03 | Ring M10/M11, dây M5 ngang qua row/RAM, M4 trong vùng cell, M10 dọc | Chạy xong | `rpt/power_conn.rpt` |
 | pnr 04 | place_opt, tie cell; 256 dây weight đi lớp M7–M9, rộng gấp đôi | setup SS > -0,5 ns | Gửi `rpt/place` |
 | pnr 05 | CTS, hold 0,10 ns | setup SS > -0,3 ns | Gửi `rpt/cts*` |
 | pnr 06 | Route có SI, opt sau route | Chạy xong (in số DRV) | `rpt/drv_route.rpt` |
 | pnr 07 | **ECO** tối đa 5 vòng: opt setup/hold, sửa DRV mọi vòng còn vi phạm, `route_eco -fix_drc` | timing >= 0, DRC 0, antenna 0, DRV 0 | Sửa `CFG(eco_rounds)` trong `scripts/chip_cfg.tcl`, `FROM=07` |
-| pnr 08 | Filler + decap; hỏng thì gỡ filler, ECO lại, lấp lại | timing >= 0, DRC 0 | `FROM=08` |
+| pnr 08 | Via nhiều lỗ + giãn dây, rồi filler + decap; hỏng thì gỡ filler, ECO lại, lấp lại | timing >= 0, DRC 0 | `FROM=08` |
 | pnr 09 | Signoff 3 góc, netlist, SDF, DEF | timing >= 0, DRC/antenna/connectivity/DRV 0 | `runs/chip/summary.txt` |
 
 ## 4. Gửi lại cho tôi sau khi chạy
@@ -72,9 +75,10 @@ Lỗi Tcl giữa một bước in `ERROR_STOP: bước ...` và dừng flow, kh�
 | Phân cấp | 1 PE row cứng, dùng lại 32 lần | Như bản SKY130; row nhỏ thì ép mật độ được cao | Row xong mới ghép chip |
 | Clock | 10 ns cho row và chip | Row cũ dư 4,32 ns: tool dùng cell nhỏ | Ép nhanh hơn sẽ làm to cell |
 | Buffer | N tối đa 64 | SRAM 84 -> 50 KiB, chậm khoảng 1% với DMA lý tưởng | Phần mềm chia tile N <= 64 |
-| SRAM | 4 macro 64x512 (feature), 4 + 13 macro 64x256 (weight, accumulator); RAM weight lật dọc (MX) cho chân quay xuống mảng | Ít macro, chân cùng một cạnh | Abstract theo mật độ OpenRAM: 3,15 / 3,72 um²/bit |
+| SRAM | 4 macro 64x512 (feature), 13 macro 64x256 (accumulator), 4 macro 64x256W (weight: cùng RAM, lật MX cho chân quay xuống mảng). Hình của cả 3 loại tính lại ở đầu bước syn từ row đã chọn (`abstract/gen.py`, `fit_shapes`) | Ít macro, chân cùng một cạnh. Không còn góc trống: RAM weight phủ đúng đỉnh mảng (mỗi RAM trên 8 cột PE nó cấp), cột RAM feature cao tới đỉnh RAM weight, hàng RAM accumulator rộng tới mép phải mảng | Abstract theo mật độ OpenRAM: 3,15 / 3,72 um²/bit |
 | Clock gating | Bật ở row và chip | -2,6% core, -4,7% pJ/MAC (báo cáo 2/12) | Tên ICG lấy tự động từ LEF |
 | Mật độ row | Thang 93 -> 75%, lấy mức cao nhất còn sạch | 0,70 đã cho -21,4% core | Dày quá thì không còn chỗ cho ECO |
+| Mật độ cell mức chip | 70% (`CFG(std_util)`): dải cell dưới mảng tự nới theo lượng cell Genus báo; 30% còn lại cho buffer CTS, sửa hold, ECO, decap, filler. Không chừa khe riêng giữa macro: halo 4 um quanh mỗi macro đã chặn cell | Khe hẹp giữa hai macro mà có cell thì nghẽn dây | `plan.tcl` tính lại mật độ từ toạ độ đã đặt, vượt 0,72 thì dừng |
 | Lever diện tích | Genus effort high, area recovery, area reclaim sau route (bảo toàn hold/setup), place cong effort high | Mỗi lệnh lệch version chỉ bị bỏ qua, có ghi log | |
 | act, useful skew | Tắt | Ở 45nm act +1,7% core; useful skew 0% diện tích và +1,3% năng lượng | |
 | MBFF, đa Vt | Không | GPDK045 không có cell | |
@@ -97,8 +101,9 @@ Hình trên là mức SRAM OpenRAM (mặc định). Mức 1,20 um²/bit: [plan_e
 - Trên: 4 RAM weight. Trái: 4 RAM feature + kênh 40 um cho thanh ghi lệch hàng. Giữa: 32 row, row 0 trên cùng.
   Dưới mảng: dải cell lệch cột/cộng dồn. Đáy: 13 RAM accumulator.
 - Số trên giả định row 1203 x 32,5 um và 120.000 um² cell mức chip.
-  SRAM theo OpenRAM (mặc định): die khoảng 2,00 x 2,74 mm = 5,5 mm², core 3,85 mm².
-  SRAM 1,20 um²/bit (mức thương mại): die khoảng 1,80 x 1,95 mm = 3,5 mm², core 2,25 mm². Cả hai không bị pad-limited.
+  SRAM theo OpenRAM (mặc định): die khoảng 1,94 x 2,31 mm = 4,5 mm², core 3,02 mm².
+  SRAM 1,20 um²/bit (mức thương mại): die khoảng 1,76 x 1,84 mm = 3,2 mm², core 2,03 mm². Cả hai không bị pad-limited.
+  (Trước khi hình RAM khớp theo row: 5,5 mm² và 3,5 mm².) Row hẹp hơn thì die nhỏ hơn; với SRAM 1,20 và row dưới khoảng 1.000 um thì die bị pad-limited.
   Số thật nằm trong `runs/chip/summary.txt`.
 - 60 pad tín hiệu + 24 pad nguồn (8 VDD, 8 VSS, 4 VDDIO, 4 VSSIO) + 4 góc: 21 pad mỗi cạnh.
 
@@ -106,7 +111,8 @@ Hình trên là mức SRAM OpenRAM (mặc định). Mức 1,20 um²/bit: [plan_e
 
 - RTL chip: testbench chỉ đi qua pad, có stall ngẫu nhiên: 5/5 job khớp từng INT32.
 - `gen.py` với LEF/lib giả lập: LIB sinh ra đọc được bằng yosys; sai đơn vị thì dừng.
-- `plan.tcl`: không chồng lấn, nằm trong core/die; tự bắt row cao chẵn và macro chồng nhau.
+- `plan.tcl`: không chồng lấn, nằm trong core/die; tự bắt row cao chẵn, macro chồng nhau, vùng cell (sọc M4) đè lên macro hay lên nhau, và mật độ cell vượt mục tiêu.
+  Mật độ thử với 60.000 -> 500.000 um² cell: luôn <= 70% (dải dưới mảng nới từ 90 tới 426 um).
 - Chạy khô `run_chip.sh` bằng genus/innovus giả: đủ các bước; `FROM`/`TO` đúng; cổng FAIL dừng flow; ECO dừng sau 5 vòng.
   Chân row: 1600 chân, psum vào/ra cùng x, không đè sọc nguồn.
 - Cổng DRV: giả lập DRV không sửa được thì ECO chạy đủ 5 vòng rồi cổng 07 chặn.
@@ -121,7 +127,7 @@ Hình trên là mức SRAM OpenRAM (mặc định). Mức 1,20 um²/bit: [plan_e
   Diện tích SRAM lấy từ OpenRAM 1.2.48 + FreePDK45, macro hai cổng gồm vòng nguồn:
   64x256 = 254 x 240 um (3,72 um²/bit), 64x512 = 416 x 248 um (3,15 um²/bit). Tổng 21 RAM khoảng 1,45 mm².
   FreePDK45 khác GPDK045 nên đây là ngoại suy; OpenRAM kém đặc hơn SRAM thương mại, nên đây là cận trên.
-  Báo kèm mức 1,20 um²/bit làm cận dưới. Hình dạng macro (rộng 105 um với 64x256) vẫn là giả định.
+  Báo kèm mức 1,20 um²/bit làm cận dưới. Hình dạng macro vẫn là giả định, chọn theo floorplan: với row 1203 um thì 64x512 là 302 x 342 um, 64x256 (accumulator) 115 x 528 um, 64x256W (weight) 298 x 205 um. Trước bước row dùng hình mặc định trong `gen.py`.
   Timing SRAM giữ giả định thận trọng: clk->Q 1,2 ns ở SS. OpenRAM chỉ ra 0,34 ns, vì máy không có SPICE nên đó là mô hình giải tích.
 - Bus vào 32 bit là nút thắt: 3.072 chu kỳ nạp cho mỗi 448 chu kỳ tính (M=128, N=64).
 - Host phải gửi hết feature của một chunk rồi mới gửi weight của chunk đó.

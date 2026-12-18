@@ -1,6 +1,7 @@
 """Abstract SRAM and pad views for the GEMM32 chip on GPDK045, plus tech.tcl for the Tcl flows.
 
 python3 abstract/gen.py OUT_DIR STD_LEF SS_LIB TT_LIB FF_LIB [GIO_LEF]
+Env ROW_MACRO=<row out/macro.txt>: RAM shapes fill the floorplan around that row (see fit_shapes).
 
 - Reads the standard-cell LEF (site, routing layers, filler/decap/ICG/tie cell names) and the
   three .lib headers (units, operating conditions), so the abstracts match the kit.
@@ -13,15 +14,45 @@ import math, os, re, sys
 
 # OpenRAM 1.2.48, FreePDK45, 1rw1r, incl. supply ring (18/12/2026): 64x256 254.0x240.0 um, 64x512 415.9x247.9 um.
 # Env SRAM_UM2_PER_BIT overrides both (1.20 = commercial-like lower bound).
-SRAM_DENSITY = {'GEMM_RAM_64X512': 3.15, 'GEMM_RAM_64X256': 3.72}
+SRAM_DENSITY = {'GEMM_RAM_64X512': 3.15, 'GEMM_RAM_64X256': 3.72, 'GEMM_RAM_64X256W': 3.72}
 if os.environ.get('SRAM_UM2_PER_BIT'):
     SRAM_DENSITY = dict.fromkeys(SRAM_DENSITY, float(os.environ['SRAM_UM2_PER_BIT']))
-SRAM_SHAPE = {'GEMM_RAM_64X512': 280.0, 'GEMM_RAM_64X256': 0.0}        # fixed height (um); 0 = fixed width below
-SRAM_WIDTH_256 = 105.0                                                  # 13 accumulator macros side by side
+# fixed side (um) before the row is built; fit_shapes() replaces them once it is (ROW_MACRO).
+# 64X512: 4 feature RAMs stacked left of the array; 64X256: 13 accumulator RAMs side by side under it;
+# 64X256W: 4 weight RAMs side by side above it (254 = measured OpenRAM macro)
+SRAM_SHAPE = {'GEMM_RAM_64X512': ('h', 280.0), 'GEMM_RAM_64X256': ('w', 105.0), 'GEMM_RAM_64X256W': ('w', 254.0)}
+SRAM_AW = {'GEMM_RAM_64X512': 9, 'GEMM_RAM_64X256': 8, 'GEMM_RAM_64X256W': 8}
 SRAM_SS = dict(clk_q=1.20, setup=0.25, hold=0.05, period=2.5, tran=0.15, cap=0.005, leak_nw=20000.0)
 PAD_W, PAD_H, CORNER = 60.0, 150.0, 150.0                               # abstract pad sizes, assumption
 PAD_SS = dict(in_delay=0.60, out_delay=1.50, tran=0.20, cap=0.010)
 SCALE = {'ss': 1.0, 'tt': 0.75, 'ff': 0.55}                             # timing scale per corner
+
+def shape(area, side, v, sw, sh):
+    """Macro (w, h) on the site grid. The fixed side is rounded down, so N macros never exceed the span."""
+    if side == 'h':
+        h = math.floor(v/sh + 1e-6)*sh; w = math.ceil(area/h/sw - 1e-6)*sw
+    else:
+        w = math.floor(v/sw + 1e-6)*sw
+    return w, math.ceil(area/w/sh - 1e-6)*sh
+
+def fit_shapes(row_txt, sw, sh, area):
+    """Shapes that fill scripts/plan.tcl's floorplan around the built row, so no corner is left empty:
+    weight RAMs cover the array top, the feature column reaches the weight RAM top, the accumulator
+    row reaches the array right edge. Same formulas as plan.tcl, with the cell band under the array at
+    its minimum (CFG(deskew_min)); a larger band only leaves a small gap at the top left."""
+    kv = dict(l.strip().split('=', 1) for l in open(row_txt) if '=' in l)
+    cfg = dict(re.findall(r'^set CFG\((\w+)\)\s+([0-9.]+)', open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+               '..', 'scripts', 'chip_cfg.tcl'), encoding='utf-8').read(), re.M))
+    W, H = float(kv['W']), float(kv['H'])
+    G, GM, CH, D = (float(cfg[k]) for k in ('edge', 'halo', 'chan', 'deskew_min'))
+    Ha = 32*(round(H/sh) + 1)*sh - sh                                   # 32 rows at a pitch of rows+1 sites
+    ww, wh = shape(area['GEMM_RAM_64X256W'], 'w', (W - 3*GM)/4, sw, sh)
+    gap = math.ceil(GM/sh - 1e-6)*sh                                    # halo between stacked RAMs, on the grid
+    fh = (D + Ha + GM + wh - sh - 3*gap)/4
+    fw, _ = shape(area['GEMM_RAM_64X512'], 'h', fh, sw, sh)
+    xa = math.ceil((G + fw + GM + CH)/sw - 1e-6)*sw                    # array left edge
+    aw = (xa + W - G - 12*GM)/13
+    return {'GEMM_RAM_64X512': ('h', fh), 'GEMM_RAM_64X256': ('w', aw), 'GEMM_RAM_64X256W': ('w', (W - 3*GM)/4)}
 
 def tokens(path):
     with open(path, encoding='latin-1') as f:
@@ -207,13 +238,11 @@ def main():
     dirs = [L.get('direction', '?')[0] for L in tech['layers']]
     if any(dirs[i] == dirs[i+1] for i in range(len(dirs)-1)):
         sys.exit('ERROR: routing layer directions do not alternate: %s' % dirs)
-    rams = {}
-    for name, aw in (('GEMM_RAM_64X512', 9), ('GEMM_RAM_64X256', 8)):
-        area = 64*(1 << aw)*SRAM_DENSITY[name]
-        h = SRAM_SHAPE[name] or area/SRAM_WIDTH_256
-        w = math.ceil(area/h/tech['site'][1])*tech['site'][1]
-        h = math.ceil(area/w/tech['site'][2])*tech['site'][2]
-        rams[name] = (aw, w, h)
+    sw, sh = tech['site'][1], tech['site'][2]
+    area = {n: 64*(1 << aw)*SRAM_DENSITY[n] for n, aw in SRAM_AW.items()}
+    shapes = fit_shapes(os.environ['ROW_MACRO'], sw, sh, area) if os.environ.get('ROW_MACRO') else SRAM_SHAPE
+    rams = {n: (aw,) + shape(area[n], *shapes[n], sw, sh) for n, aw in SRAM_AW.items()}
+    print('RAM shapes (w x h um): ' + ', '.join('%s %.1f x %.1f' % (n, w, h) for n, (_, w, h) in rams.items()))
     with open(os.path.join(out, 'sram.lef'), 'w') as f:
         f.write('VERSION 5.8 ;\nBUSBITCHARS "[]" ;\nDIVIDERCHAR "/" ;\n\n')
         for name, (aw, w, h) in rams.items(): f.write(sram_lef(name, aw, w, h, tech))
