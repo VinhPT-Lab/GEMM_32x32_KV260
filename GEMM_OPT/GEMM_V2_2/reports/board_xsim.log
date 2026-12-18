@@ -1,0 +1,10 @@
+AXI K=64 config=8 launch_gap=0 stream=4098 total=4106
+PASS job=0 chunks=1 cycles=4098 overlap=0
+AXI K=64 config=12 launch_gap=7 stream=588 total=608
+PASS job=1 chunks=1 cycles=588 overlap=0
+AXI K=192 config=12 launch_gap=0 stream=6525 total=6537
+PASS job=2 chunks=3 cycles=6525 overlap=430
+AXI K=128 config=12 launch_gap=0 stream=3056 total=3068
+PASS job=3 chunks=2 cycles=3056 overlap=270
+REGRESSION PASS
+board_test.sv:194: $finish called at 150440000 (1ps)

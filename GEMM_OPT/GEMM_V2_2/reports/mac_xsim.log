@@ -1,0 +1,70 @@
+LITE PASS
+DIRECTED PASS
+AXI K=64 config=8 launch_gap=0 stream=4098 total=4106
+Boundary stalls=0
+PASS job=0 chunks=1 cycles=4098 overlap=0
+AXI K=64 config=12 launch_gap=7 stream=595 total=615
+Boundary stalls=7
+PASS job=1 chunks=1 cycles=595 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=4060 total=4072
+Boundary stalls=1
+PASS job=2 chunks=1 cycles=4060 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1540 total=1552
+Boundary stalls=0
+PASS job=3 chunks=1 cycles=1540 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2045 total=2057
+Boundary stalls=0
+PASS job=4 chunks=1 cycles=2045 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=818 total=830
+Boundary stalls=0
+PASS job=5 chunks=1 cycles=818 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1476 total=1488
+Boundary stalls=0
+PASS job=6 chunks=1 cycles=1476 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2276 total=2288
+Boundary stalls=1
+PASS job=7 chunks=1 cycles=2276 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2952 total=2964
+Boundary stalls=0
+PASS job=8 chunks=1 cycles=2952 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1135 total=1147
+Boundary stalls=0
+PASS job=9 chunks=1 cycles=1135 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2026 total=2038
+Boundary stalls=0
+PASS job=10 chunks=1 cycles=2026 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2898 total=2910
+Boundary stalls=1
+PASS job=11 chunks=1 cycles=2898 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=3989 total=4001
+Boundary stalls=2
+PASS job=12 chunks=1 cycles=3989 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=1465 total=1477
+Boundary stalls=0
+PASS job=13 chunks=1 cycles=1465 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=2637 total=2649
+Boundary stalls=0
+PASS job=14 chunks=1 cycles=2637 overlap=0
+AXI K=64 config=12 launch_gap=0 stream=3715 total=3727
+Boundary stalls=1
+PASS job=15 chunks=1 cycles=3715 overlap=0
+AXI K=128 config=12 launch_gap=0 stream=781 total=793
+Boundary stalls=0
+PASS job=16 chunks=2 cycles=781 overlap=85
+AXI K=512 config=12 launch_gap=0 stream=17471 total=17483
+Boundary stalls=0
+PASS job=17 chunks=8 cycles=17471 overlap=2213
+AXI K=1024 config=12 launch_gap=0 stream=31755 total=31767
+Boundary stalls=1
+PASS job=18 chunks=16 cycles=31755 overlap=4783
+AXI K=576 config=12 launch_gap=0 stream=9922 total=9934
+Boundary stalls=1
+PASS job=19 chunks=9 cycles=9922 overlap=1773
+AXI K=1536 config=12 launch_gap=0 stream=46092 total=46104
+Boundary stalls=0
+PASS job=20 chunks=24 cycles=46092 overlap=7362
+AXI K=1984 config=12 launch_gap=0 stream=32802 total=32814
+Boundary stalls=2
+PASS job=21 chunks=31 cycles=32802 overlap=8116
+REGRESSION PASS
+../../tb/regression.sv:194: $finish called at 1802970000 (1ps)

@@ -1,0 +1,14 @@
+AXI K=896 config=12 launch_gap=0 stream=15119 total=15131
+PASS job=0 chunks=14 cycles=15119 overlap=3315
+AXI K=896 config=12 launch_gap=0 stream=19215 total=19227
+PASS job=1 chunks=14 cycles=19215 overlap=3315
+AXI K=896 config=12 launch_gap=0 stream=23311 total=23323
+PASS job=2 chunks=14 cycles=23311 overlap=3315
+AXI K=896 config=12 launch_gap=0 stream=27407 total=27419
+PASS job=3 chunks=14 cycles=27407 overlap=3315
+AXI K=64 config=12 launch_gap=0 stream=450 total=462
+PASS job=4 chunks=1 cycles=450 overlap=0
+AXI K=896 config=12 launch_gap=0 stream=7055 total=7067
+PASS job=5 chunks=14 cycles=7055 overlap=3315
+REGRESSION PASS
+../../tb/regression.sv:194: $finish called at 933390000 (1ps)

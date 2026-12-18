@@ -1,0 +1,50 @@
+MACRO regression.dut.core.feature_ram.slices[0].ram
+MACRO regression.dut.core.feature_ram.slices[1].ram
+MACRO regression.dut.core.feature_ram.slices[2].ram
+MACRO regression.dut.core.feature_ram.slices[3].ram
+MACRO regression.dut.core.feature_ram.slices[4].ram
+MACRO regression.dut.core.feature_ram.slices[5].ram
+MACRO regression.dut.core.feature_ram.slices[6].ram
+MACRO regression.dut.core.feature_ram.slices[7].ram
+MACRO regression.dut.core.weight_ram.slices[0].ram
+MACRO regression.dut.core.weight_ram.slices[1].ram
+MACRO regression.dut.core.weight_ram.slices[2].ram
+MACRO regression.dut.core.weight_ram.slices[3].ram
+MACRO regression.dut.core.weight_ram.slices[4].ram
+MACRO regression.dut.core.weight_ram.slices[5].ram
+MACRO regression.dut.core.weight_ram.slices[6].ram
+MACRO regression.dut.core.weight_ram.slices[7].ram
+MACRO regression.dut.core.accumulator.slices[0].ram
+MACRO regression.dut.core.accumulator.slices[1].ram
+MACRO regression.dut.core.accumulator.slices[2].ram
+MACRO regression.dut.core.accumulator.slices[3].ram
+MACRO regression.dut.core.accumulator.slices[4].ram
+MACRO regression.dut.core.accumulator.slices[5].ram
+MACRO regression.dut.core.accumulator.slices[6].ram
+MACRO regression.dut.core.accumulator.slices[7].ram
+MACRO regression.dut.core.accumulator.slices[8].ram
+MACRO regression.dut.core.accumulator.slices[9].ram
+MACRO regression.dut.core.accumulator.slices[10].ram
+MACRO regression.dut.core.accumulator.slices[11].ram
+MACRO regression.dut.core.accumulator.slices[12].ram
+MACRO regression.dut.core.accumulator.slices[13].ram
+MACRO regression.dut.core.accumulator.slices[14].ram
+MACRO regression.dut.core.accumulator.slices[15].ram
+MACRO regression.dut.core.accumulator.slices[16].ram
+MACRO regression.dut.core.accumulator.slices[17].ram
+MACRO regression.dut.core.accumulator.slices[18].ram
+MACRO regression.dut.core.accumulator.slices[19].ram
+MACRO regression.dut.core.accumulator.slices[20].ram
+MACRO regression.dut.core.accumulator.slices[21].ram
+MACRO regression.dut.core.accumulator.slices[22].ram
+MACRO regression.dut.core.accumulator.slices[23].ram
+MACRO regression.dut.core.accumulator.slices[24].ram
+MACRO regression.dut.core.accumulator.slices[25].ram
+AXI K=64 config=8 launch_gap=0 stream=4098 total=4106
+PASS job=0 chunks=1 cycles=4098 overlap=0
+AXI K=64 config=12 launch_gap=7 stream=588 total=608
+PASS job=1 chunks=1 cycles=588 overlap=0
+AXI K=128 config=12 launch_gap=0 stream=5730 total=5742
+PASS job=2 chunks=2 cycles=5730 overlap=219
+REGRESSION PASS
+../../tb/regression.sv:194: $finish called at 111570000 (1ps)

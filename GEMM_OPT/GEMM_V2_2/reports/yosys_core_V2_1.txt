@@ -1,0 +1,97 @@
+
+19. Printing statistics.
+
+=== GEMM_top ===
+
+        +----------Local Count, excluding submodules.
+        | 
+    22845 wires
+   465221 wire bits
+    21548 public wires
+   442496 public wire bits
+       36 ports
+      973 port bits
+        3 memories
+   786432 memory bits
+    10016 cells
+        1   $add_12
+        1   $add_3
+       32   $add_32
+      992   $add_48
+        1   $add_7
+        6   $add_8
+        5   $add_9
+        2   $adff_1
+     2512   $adff_21
+     1984   $adff_8
+        3   $adffe_1
+        1   $adffe_12
+        2   $adffe_2
+        1   $adffe_3
+     1030   $adffe_8
+        2   $adffe_9
+        2   $and_1
+     1024   $dff_16
+        1   $dffe_1024
+        2   $dffe_256
+        1   $eq_11
+        5   $eq_2
+        2   $eq_32
+        4   $eq_5
+       10   $eq_8
+        2   $eq_9
+        4   $ge_32
+        2   $le_32
+       52   $logic_and_1
+        9   $logic_not_1
+        1   $logic_not_2
+        2   $logic_not_5
+        1   $logic_not_8
+       14   $logic_or_1
+        1   $lt_32
+        3   $lt_8
+        2   $lt_9
+        3   $memrd
+        3   $memwr_v2
+     1024   $mul_16
+        1   $mul_4
+        1   $mul_5
+       29   $mux_1
+        1   $mux_1024
+        2   $mux_12
+       23   $mux_2
+        2   $mux_256
+        6   $mux_3
+       35   $mux_32
+       13   $mux_8
+       14   $mux_9
+        2   $ne_1
+        7   $ne_2
+        1   $ne_3
+        7   $not_1
+        2   $pmux_2_2
+        1   $pmux_32_3
+        9   $reduce_and_2
+        3   $reduce_and_3
+        2   $reduce_and_32
+        3   $reduce_and_4
+        5   $reduce_bool_2
+        1   $reduce_bool_3
+        1   $reduce_bool_32
+        1   $reduce_bool_8
+        1   $reduce_or_2
+     1069   $scopeinfo
+        1   $sdff_1
+        4   $sdffe_1
+        2   $sdffe_32
+        1   $sdffe_4
+        2   $sdffe_5
+        6   $sdffe_8
+        1   $shiftx_1024
+        1   $shl_32
+        1   $sub_2
+        2   $sub_32
+        1   $sub_4
+        1   $sub_7
+        2   $sub_8
+

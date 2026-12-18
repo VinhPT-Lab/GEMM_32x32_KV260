@@ -1,0 +1,100 @@
+
+19. Printing statistics.
+
+=== GEMM_top ===
+
+        +----------Local Count, excluding submodules.
+        | 
+    15216 wires
+   278954 wire bits
+    12892 public wires
+   229837 public wire bits
+       36 ports
+      973 port bits
+        3 memories
+   688128 memory bits
+     7539 cells
+        1   $add_12
+      992   $add_21
+        1   $add_3
+       32   $add_32
+        2   $add_5
+        1   $add_7
+        5   $add_8
+        5   $add_9
+        2   $adff_1
+        3   $adffe_1
+        1   $adffe_12
+        2   $adffe_2
+        1   $adffe_3
+        3   $adffe_5
+        3   $adffe_8
+        2   $adffe_9
+        2   $and_1
+     1520   $dff_21
+     1520   $dff_8
+        2   $dffe_256
+     1024   $dffe_8
+        1   $dffe_832
+        1   $eq_11
+        5   $eq_2
+        2   $eq_32
+        5   $eq_5
+        9   $eq_8
+        2   $eq_9
+        2   $ge_32
+        2   $ge_8
+        2   $le_32
+       52   $logic_and_1
+        9   $logic_not_1
+        1   $logic_not_2
+        3   $logic_not_5
+       14   $logic_or_1
+        1   $lt_32
+        2   $lt_5
+        1   $lt_8
+        2   $lt_9
+        3   $memrd
+        3   $memwr_v2
+     1024   $mul_21
+        1   $mul_4
+        1   $mul_5
+       29   $mux_1
+        2   $mux_12
+       23   $mux_2
+        2   $mux_256
+        6   $mux_3
+       35   $mux_32
+        9   $mux_5
+        5   $mux_8
+        1   $mux_832
+       14   $mux_9
+        2   $ne_1
+        7   $ne_2
+        1   $ne_3
+        7   $not_1
+        2   $pmux_2_2
+        1   $pmux_32_3
+        9   $reduce_and_2
+        3   $reduce_and_3
+        2   $reduce_and_32
+        3   $reduce_and_4
+        5   $reduce_bool_2
+        1   $reduce_bool_3
+        1   $reduce_bool_32
+        1   $reduce_bool_5
+        1   $reduce_or_2
+     1069   $scopeinfo
+        1   $sdff_1
+        4   $sdffe_1
+        2   $sdffe_32
+        1   $sdffe_4
+        2   $sdffe_5
+        6   $sdffe_8
+        1   $shiftx_1024
+        1   $shl_32
+        1   $sub_2
+        2   $sub_32
+        1   $sub_4
+        4   $sub_8
+

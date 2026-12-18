@@ -1,0 +1,29 @@
+
+7. Printing statistics.
+
+=== ProcessingElementRow ===
+
+        +----------Local Count, excluding submodules.
+        | 
+    14085 wires
+    34431 wire bits
+      614 public wires
+    11715 public wire bits
+        7 ports
+     1611 port bits
+    18863 cells
+     3256   $_AND_
+      256   $_DFFE_PN0P_
+     1592   $_DFF_PN0_
+      512   $_DFF_P_
+       81   $_MUX_
+     6222   $_NAND_
+      231   $_NOR_
+      379   $_NOT_
+      826   $_OR_
+     1227   $_XNOR_
+     4249   $_XOR_
+       32   $scopeinfo
+
+   Estimated number of transistors:     125938+
+

@@ -1,0 +1,112 @@
+# Chạy PD 45nm cho chip GEMM32 V2.2 (Chủ nhật 20/12/2026)
+
+Mục tiêu theo thứ tự: diện tích nhỏ nhất, sạch timing/DRC/antenna/DRV, có I/O ring. Thời gian chạy không quan trọng.
+Clock 10 ns = 100 MHz, bằng tần số của bitstream FPGA V2.2 (dư setup 1,74 ns trên KV260).
+Mọi bước nối nhau bằng **cổng chặn**: bước nào không đạt thì dừng ngay, in lý do, không chạy tiếp trên kết quả hỏng.
+
+## 1. Chuẩn bị (5 phút)
+
+Chép cả thư mục `GEMM32_V2_2` lên server, giữ nguyên `innovus/` và `pd45_chip/` cạnh nhau.
+
+    cd GEMM32_V2_2/pd45_chip
+    chmod +x run_chip.sh
+    find / -iname "*giolib045*.lef" 2>/dev/null     # có pad thật thì ghi đường dẫn vào GIO_LEF
+    find / \( -iname "*sram*.lib" -o -iname "*memory*compiler*" \) 2>/dev/null | head   # có SRAM thật thì báo tôi
+    grep -c "^MACRO DECAP" /data/loadtest-eda-design/INNOVUS/DESIGN/GPDK/LIBS/GPDK045/gsclib045.lef   # 0 = không có decap
+    vi config.sh                                    # chỉ file này: PDK_DIR, GIO_LEF, CORES
+
+## 2. Chạy
+
+    ./run_chip.sh preflight          # vài giây: có đủ tool, file, lệnh Innovus không
+    nohup ./run_chip.sh > run.log 2>&1 &
+    tail -f run.log
+
+`./run_chip.sh` chạy lần lượt `preflight abstract row syn pnr report`. Chạy lại một phần:
+
+| Muốn | Lệnh |
+|---|---|
+| Một hoặc vài bước | `./run_chip.sh syn pnr` |
+| Innovus chip từ bước 05 (đọc db của 04) | `FROM=05 ./run_chip.sh pnr` |
+| Chỉ xem floorplan + ring pad | `TO=02 ./run_chip.sh pnr`, mở `runs/chip/rpt/plan.svg` |
+| Thang mật độ row khác | `ROW_UTILS="88 85" ./run_chip.sh row` |
+| Độ nhạy SRAM (chạy thêm sau lần chính) | `SRAM_UM2_PER_BIT=1.20 ./run_chip.sh abstract syn pnr report` (chép `runs/chip` ra chỗ khác trước) |
+
+Mức row nào đã chạy và đạt thì lần sau không chạy lại.
+
+## 3. Các bước và cổng chặn
+
+| Bước | Làm gì | Đạt khi | Không đạt thì |
+|---|---|---|---|
+| preflight | Kiểm genus/innovus/python3, LEF, 3 lib, tên lệnh Innovus | In `PREFLIGHT_OK` | Gửi `runs/log/preflight.log` |
+| abstract | `abstract/gen.py` đọc LEF/lib thật, sinh LEF+LIB cho SRAM, pad, `tech.tcl` (site, lớp, filler, ICG...) | Có `runs/abstract/tech.tcl` | Lỗi đơn vị lib: gen.py cần 1ns/1pF |
+| row | Cứng hoá `ProcessingElementRow`, thang mật độ 93 -> 75%, lấy mức **đầu tiên** sạch | `tools/row_ok.py`: setup/hold 3 góc >= 0, DRC 0, antenna 0, có LEF + 3 lib | Hết thang: gửi dòng `ROW FAIL` của từng mức |
+| syn | Genus chip: pad + gemm_io + GEMM_top, row/RAM/pad là macro | 32 row, 21 RAM, 60 pad, không có instance thiếu định nghĩa | `runs/chip/rpt/syn_unresolved.rpt` |
+| pnr 02 | Floorplan theo `scripts/plan.tcl`, ring pad, đặt macro, chặn cell trong mảng | Mọi macro và pad `fixed` | `ERROR_STOP` ghi rõ tên pad/RAM không tìm thấy |
+| pnr 03 | Ring M10/M11, dây M5 ngang qua row/RAM, M4 trong vùng cell, M10 dọc | Chạy xong | `rpt/power_conn.rpt` |
+| pnr 04 | place_opt, tie cell; 256 dây weight đi lớp M7–M9, rộng gấp đôi | setup SS > -0,5 ns | Gửi `rpt/place` |
+| pnr 05 | CTS, hold 0,10 ns | setup SS > -0,3 ns | Gửi `rpt/cts*` |
+| pnr 06 | Route có SI, opt sau route | Chạy xong (in số DRV) | `rpt/drv_route.rpt` |
+| pnr 07 | **ECO** tối đa 5 vòng: opt setup/hold, sửa DRV mọi vòng còn vi phạm, `route_eco -fix_drc` | timing >= 0, DRC 0, antenna 0, DRV 0 | Sửa `CFG(eco_rounds)` trong `scripts/chip_cfg.tcl`, `FROM=07` |
+| pnr 08 | Filler + decap; hỏng thì gỡ filler, ECO lại, lấp lại | timing >= 0, DRC 0 | `FROM=08` |
+| pnr 09 | Signoff 3 góc, netlist, SDF, DEF | timing >= 0, DRC/antenna/connectivity/DRV 0 | `runs/chip/summary.txt` |
+
+## 4. Gửi lại cho tôi sau khi chạy
+
+- `run.log` (hoặc 40 dòng cuối)
+- `runs/row/chosen.txt`, `runs/row/macro.txt`
+- `runs/chip/gate/*.txt`, `runs/chip/summary.txt`, `runs/chip/rpt/plan.svg`
+- `runs/log/warnings_try.txt`: lệnh lệch cú pháp so với bản Innovus trên server (đã bỏ qua, cần sửa cho lần sau)
+
+## 5. Quyết định đã chốt
+
+| Bước | Chọn | Lý do | Ràng buộc với bước khác |
+|---|---|---|---|
+| Giao tiếp ngoài chip | Một AXI4-Stream 32 bit vào + TDEST (`in_sel`), một AXIS 16 bit ra, lệnh AXI-Lite đi qua TDEST=2 | 60 pad tín hiệu. AXI gốc ra pad cần ~970 pad, die ~400 mm² | Host cần bộ chuyển DMA -> word + TDEST; nghẽn IO |
+| Phân cấp | 1 PE row cứng, dùng lại 32 lần | Như bản SKY130; row nhỏ thì ép mật độ được cao | Row xong mới ghép chip |
+| Clock | 10 ns cho row và chip | Row cũ dư 4,32 ns: tool dùng cell nhỏ | Ép nhanh hơn sẽ làm to cell |
+| Buffer | N tối đa 64 | SRAM 84 -> 50 KiB, chậm khoảng 1% với DMA lý tưởng | Phần mềm chia tile N <= 64 |
+| SRAM | 4 macro 64x512 (feature), 4 + 13 macro 64x256 (weight, accumulator) | Ít macro, chân cùng một cạnh | Abstract ước lượng 1,20 um²/bit |
+| Clock gating | Bật ở row và chip | -2,6% core, -4,7% pJ/MAC (báo cáo 2/12) | Tên ICG lấy tự động từ LEF |
+| Mật độ row | Thang 93 -> 75%, lấy mức cao nhất còn sạch | 0,70 đã cho -21,4% core | Dày quá thì không còn chỗ cho ECO |
+| Lever diện tích | Genus effort high, area recovery, area reclaim sau route (bảo toàn hold/setup), place cong effort high | Mỗi lệnh lệch version chỉ bị bỏ qua, có ghi log | |
+| act, useful skew | Tắt | Ở 45nm act +1,7% core; useful skew 0% diện tích và +1,3% năng lượng | |
+| MBFF, đa Vt | Không | GPDK045 không có cell | |
+| Kim loại | Row dùng M1-M4, chip từ M5 trở lên | Dây weight chạy đè qua row | Row không được dùng M5 |
+| Hình row | Cao đúng 19 hàng cell, lề 0, 32 cột rộng bằng nhau | Rail trên/dưới khác net; xếp ở hàng chẵn, khe 1 hàng thì hai row không chập rail | `plan.tcl` dừng nếu số hàng chẵn |
+| Chân row | psum vào (trên) và ra (dưới) cùng x, weight ở trên, Metal4, trên track | Row trên nối row dưới bằng đoạn M4 thẳng 1,71 um | Sọc nguồn M4 mỗi 4 cột, chân nằm sau sọc |
+| Trong mảng | Chặn cell, cắt hàng cell | Khe 1 hàng không có nguồn tốt | Thanh ghi lệch pha nằm ở kênh trái và dải dưới |
+| Decap | Lượt riêng **trước** filler, ở cả row và chip: mọi khe trống vừa decap đều thành decap | Tụ nguồn không tốn thêm diện tích; chung một lệnh thì FILL to có thể chiếm khe trước | Không có Voltus/PGV cho macro nên không đặt decap theo IR; số decap ghi trong `summary.txt` |
+| ECO | Sau route tối đa 5 vòng, sau filler thêm 1 vòng | Sửa DRC, DRV, hold còn sót | Không sửa row ở mức chip |
+
+## 6. Floorplan chip (ước lượng)
+
+![plan](plan_estimate.svg)
+
+- Trên: 4 RAM weight. Trái: 4 RAM feature + kênh 40 um cho thanh ghi lệch hàng. Giữa: 32 row, row 0 trên cùng.
+  Dưới mảng: dải cell lệch cột/cộng dồn. Đáy: 13 RAM accumulator.
+- Số trên giả định row 1203 x 32,5 um và 120.000 um² cell mức chip.
+  SRAM 3,72 um²/bit (OpenRAM, mặc định): die khoảng 2,07 x 2,74 mm = 5,7 mm², core 4,0 mm².
+  SRAM 1,20 um²/bit (mức thương mại): die khoảng 1,80 x 1,95 mm = 3,5 mm², core 2,25 mm². Cả hai không bị pad-limited.
+  Hình vẽ là mức 1,20.
+  Số thật nằm trong `runs/chip/summary.txt`.
+- 60 pad tín hiệu + 24 pad nguồn (8 VDD, 8 VSS, 4 VDDIO, 4 VSSIO) + 4 góc: 21 pad mỗi cạnh.
+
+## 7. Đã kiểm trên máy này (không có Genus/Innovus)
+
+- RTL chip: testbench chỉ đi qua pad, có stall ngẫu nhiên: 5/5 job khớp từng INT32.
+- `gen.py` với LEF/lib giả lập: LIB sinh ra đọc được bằng yosys; sai đơn vị thì dừng.
+- `plan.tcl`: không chồng lấn, nằm trong core/die; tự bắt row cao chẵn và macro chồng nhau.
+- Chạy khô `run_chip.sh` bằng genus/innovus giả: đủ các bước; `FROM`/`TO` đúng; cổng FAIL dừng flow; ECO dừng sau 5 vòng.
+  Chân row: 1600 chân, psum vào/ra cùng x, không đè sọc nguồn.
+
+## 8. Giới hạn phải ghi trong báo cáo
+
+- Pad (nếu không có giolib045) và SRAM là abstract tự tạo bằng `abstract/gen.py`, không phải IP thật.
+  Diện tích SRAM lấy từ OpenRAM 1.2.48 + FreePDK45 (macro 64x256 hai cổng: 254 x 240 um, 3,72 um²/bit, gồm vòng nguồn).
+  FreePDK45 khác GPDK045 nên đây là ngoại suy; OpenRAM kém đặc hơn SRAM thương mại, nên đây là cận trên.
+  Báo kèm mức 1,20 um²/bit làm cận dưới. Hình dạng macro (rộng 105 um với 64x256) vẫn là giả định.
+  Timing SRAM giữ giả định thận trọng: clk->Q 1,2 ns ở SS. OpenRAM chỉ ra 0,34 ns, vì máy không có SPICE nên đó là mô hình giải tích.
+- Bus vào 32 bit là nút thắt: 3.072 chu kỳ nạp cho mỗi 448 chu kỳ tính (M=128, N=64).
+- Host phải gửi hết feature của một chunk rồi mới gửi weight của chunk đó.
+- GPDK045 không có QRC, GDS, deck DRC/LVS: RC lấy từ LEF, DRC theo LEF, không có GDS.
+- Mọi lệnh Innovus/Genus chưa chạy thật trên server: lệnh không bắt buộc sai cú pháp thì bị bỏ qua (`WARNING_TRY`); lệnh bắt buộc có nhiều cách viết thay thế, hết cách thì dừng (`ERROR_STOP`).

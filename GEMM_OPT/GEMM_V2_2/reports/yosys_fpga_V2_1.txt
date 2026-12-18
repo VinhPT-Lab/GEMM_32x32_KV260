@@ -1,0 +1,32 @@
+
+16. Printing statistics.
+
+=== GEMM_top ===
+
+        +----------Local Count, excluding submodules.
+        | 
+    81733 wires
+   134914 wire bits
+     1131 public wires
+    52435 public wire bits
+       36 ports
+      973 port bits
+    81143 cells
+     1069   $scopeinfo
+      299   CARRY4
+     1024   DSP48E2
+    76904   FDCE
+        2   FDPE
+      129   FDRE
+        2   FDSE
+       31   INV
+      102   LUT2
+     1069   LUT3
+       85   LUT4
+       72   LUT5
+      318   LUT6
+       29   RAMB18E2
+        8   RAMB36E2
+
+   Estimated number of LCs:       1544
+

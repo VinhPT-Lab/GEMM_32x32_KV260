@@ -1,0 +1,6 @@
+AXI K=64 config=8 launch_gap=0 stream=4098 total=4106
+PASS job=0 chunks=1 cycles=4098 overlap=0
+AXI K=64 config=12 launch_gap=7 stream=588 total=608
+PASS job=1 chunks=1 cycles=588 overlap=0
+REGRESSION PASS
+../../tb/regression.sv:194: $finish called at 54120000 (1ps)

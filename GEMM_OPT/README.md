@@ -1,6 +1,37 @@
 # GEMM_OPT – GEMM Accelerator on Kria KV260
 
-## A. [GEMM_V2_1](GEMM_V2_1/)
+## A. [GEMM_V2_2](GEMM_V2_2/)
+
+### 1. Những thay đổi so với V2.1
+
+- **Buffer theo model ~100M tham số** (Qwen3-100M: hidden 512, FFN 1536): buffer 96 KiB → 84 KiB.
+- **Cắt thanh ghi:** gộp nhân và cộng vào một nhịp trong PE, trễ feature giữa các hàng giảm từ 2i xuống i, bỏ reset trên datapath, dùng thanh ghi trong DSP48E2.
+- **Accumulator 26 bit:** an toàn tới K = 1984 (31 chunk); quá giới hạn thì báo ERROR.
+- **Độ trễ pipeline:** 128 → 96 chu kỳ.
+
+Giữ nguyên thuật toán: mảng 32×32 weight-stationary, ping-pong 2 bank, chunk K = 64, kết quả INT32, thanh ghi AXI-Lite.
+
+### 2. Số liệu và kết quả chính
+
+| Thông số (cả thiết kế, sau route) | V2.1 | V2.2 | Mức giảm |
+|---|---:|---:|---:|
+| LUT | 24.490 | 12.323 | 49,7% |
+| FF | 55.950 | 25.133 | 55,1% |
+| BRAM36 | 36 | 33,5 | 6,9% |
+| DSP | 1.024 | 1.024 | — |
+| Clock | 100 MHz | 100 MHz | — |
+| WNS | +2,900 ns | +1,740 ns | — |
+| Estimated Power | 2,941 W | 2,896 W | 1,5% |
+
+- Mô phỏng: 37/37 job khớp từng bit với golden INT32 (mac 22, perf 6, board 4, sky 3, DSP48E2 UNISIM 2).
+- Bitstream: [results/](GEMM_V2_2/results/) (`GEMM_V2_2.bit`, `.bit.bin`, `.xsa`), Vivado 2022.2.
+- Gói Innovus 45nm (GPDK045) có I/O pad ring: [pd45_chip/](GEMM_V2_2/pd45_chip/), chưa chạy trên tool thật.
+
+Chi tiết: [Báo cáo V2.2](GEMM_V2_2/BAO_CAO_V2_2.md) | [Kế hoạch PD](GEMM_V2_2/pd45_chip/PLAN.md)
+
+---
+
+## B. [GEMM_V2_1](GEMM_V2_1/)
 
 ### 1. Những thay đổi so với phiên bản cũ
 
@@ -53,7 +84,7 @@ Chi tiết: [Architecture](GEMM_V2_1/docs/ARCHITECTURE_V2_1.md) | [Verification]
 
 ---
 
-## B. [GEMM_V1_MEM_OPT](GEMM_V1_MEM_OPT/)
+## C. [GEMM_V1_MEM_OPT](GEMM_V1_MEM_OPT/)
 
 ### 1. Những thay đổi so với phiên bản cũ
 
@@ -103,7 +134,7 @@ Chi tiết: [RTL Audit](GEMM_V1_MEM_OPT/results/audit/AUDIT.md) | [Implementatio
 
 ---
 
-## C. [llama.cpp](llama.cpp-fpga/)
+## D. [llama.cpp](llama.cpp-fpga/)
 
 ### 1. Những thay đổi so với phiên bản cũ
 
