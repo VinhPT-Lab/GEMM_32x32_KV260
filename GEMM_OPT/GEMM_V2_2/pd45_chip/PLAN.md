@@ -13,7 +13,9 @@ Chép cả thư mục `GEMM32_V2_2` lên server, giữ nguyên `innovus/` và `p
     find / -iname "*giolib045*.lef" 2>/dev/null     # có pad thật thì ghi đường dẫn vào GIO_LEF
     find / \( -iname "*sram*.lib" -o -iname "*memory*compiler*" \) 2>/dev/null | head   # có SRAM thật thì báo tôi
     grep -c "^MACRO DECAP" /data/loadtest-eda-design/INNOVUS/DESIGN/GPDK/LIBS/GPDK045/gsclib045.lef   # 0 = không có decap
-    vi config.sh                                    # chỉ file này: PDK_DIR, GIO_LEF, CORES
+    tar xzf gpdk045_v_6_0.tar.gz -C ~/                # bộ GPDK045 đầy đủ: lấy QRC (khoảng 1,3 GB sau giải nén)
+    export GPDK_KIT=~/gpdk045_v_6_0                  # hoặc ghi vào config.sh; trống thì RC lấy từ LEF như cũ
+    vi config.sh                                    # chỉ file này: PDK_DIR, GIO_LEF, CORES, GPDK_KIT
 
 ## 2. Chạy
 
@@ -109,5 +111,8 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
   Timing SRAM giữ giả định thận trọng: clk->Q 1,2 ns ở SS. OpenRAM chỉ ra 0,34 ns, vì máy không có SPICE nên đó là mô hình giải tích.
 - Bus vào 32 bit là nút thắt: 3.072 chu kỳ nạp cho mỗi 448 chu kỳ tính (M=128, N=64).
 - Host phải gửi hết feature của một chunk rồi mới gửi weight của chunk đó.
-- GPDK045 không có QRC, GDS, deck DRC/LVS: RC lấy từ LEF, DRC theo LEF, không có GDS.
+- RC dây: dùng QRC của gpdk045_v_6_0 (rcworst/typical/rcbest) nếu đặt GPDK_KIT, không thì RC trong LEF.
+  Tên lớp trong QRC là metal1_conn..metal11_conn, trong LEF là Metal1..Metal11 (cùng 11 lớp, cùng thứ tự).
+  Sau bước 01, tìm IMPEXT trong log: nếu Innovus báo không map được lớp thì gửi tôi dòng đó.
+- Bộ gsclib045 không có GDS cell chuẩn: chưa xuất GDS đầy đủ, chưa chạy DRC/LVS bằng PVS (deck có trong gpdk045_v_6_0/pvs).
 - Mọi lệnh Innovus/Genus chưa chạy thật trên server: lệnh không bắt buộc sai cú pháp thì bị bỏ qua (`WARNING_TRY`); lệnh bắt buộc có nhiều cách viết thay thế, hết cách thì dừng (`ERROR_STOP`).

@@ -65,7 +65,11 @@ proc s01_init {} {
     foreach {c t} [list ss $::env(TEMP_SS) tt $::env(TEMP_TT) ff $::env(TEMP_FF)] {
         puts $f "create_library_set -name ls_$c -timing [list $LIB($c)]"
         puts $f "create_timing_condition -name tc_$c -library_sets ls_$c"
-        puts $f "create_rc_corner -name rc_$c -temperature $t"
+        # rcworst cho ss (setup), rcbest cho ff (hold), typical cho tt; trống: RC trong LEF
+        set q [env_or QRC_[string toupper $c] ""]
+        set qo [expr {$q ne "" && [file exists $q] ? [list -qrc_tech $q] : ""}]
+        puts "RC corner $c: [expr {$qo eq "" ? "RC trong LEF" : $q}]"
+        puts $f "create_rc_corner -name rc_$c -temperature $t $qo"
         puts $f "create_delay_corner -name dc_$c -timing_condition tc_$c -rc_corner rc_$c"
     }
     puts $f "create_constraint_mode -name func -sdc_files [list [file join $RUN out chip.sdc]]"

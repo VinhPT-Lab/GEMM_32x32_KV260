@@ -7,6 +7,13 @@ export LIB_TT=${LIB_TT:-$PDK_DIR/timing/typical.lib}
 export LIB_FF=${LIB_FF:-$PDK_DIR/timing/fast.lib}
 export TEMP_SS=125 TEMP_TT=25 TEMP_FF=-40          # giống env_gpdk045.tcl của row
 
+# QRC (trích RC dây) từ bộ GPDK045 đầy đủ gpdk045_v_6_0 (Cadence, bản 6.0, 09/2019).
+# GPDK_KIT = thư mục đã giải nén. Trống: Innovus dùng RC trong LEF như trước. Row và chip dùng chung.
+export GPDK_KIT=${GPDK_KIT:-}
+qrc_of() { [ -n "$GPDK_KIT" ] || return 0
+           [ -s "$GPDK_KIT/qrc/$1/qrcTechFile" ] && echo "$GPDK_KIT/qrc/$1/qrcTechFile" || echo "WARNING: thiếu $GPDK_KIT/qrc/$1/qrcTechFile" >&2; }
+export QRC_SS=${QRC_SS:-$(qrc_of rcworst)} QRC_TT=${QRC_TT:-$(qrc_of typical)} QRC_FF=${QRC_FF:-$(qrc_of rcbest)}
+
 # Pad thật của Cadence nếu server có: find / -iname "*giolib045*.lef" 2>/dev/null
 # Để trống: dùng pad abstract do abstract/gen.py sinh (60 x 150 um, GIẢ ĐỊNH)
 export GIO_LEF=${GIO_LEF:-}

@@ -32,8 +32,8 @@ set INPUT_TRANSITION 0.05        ;# ns
 set CORES 4
 
 # ---- Thư viện cell chuẩn ---------------------------------------------------
-# GPDK045 trên server (chỉ ĐỌC). Bộ này chỉ có LEF + 3 lib: không có QRC/captable
-# (RC lấy từ LEF), không có GDS/CDL/deck DRC-LVS -> dừng ở mức route + timing + công suất.
+# GPDK045 trên server (chỉ ĐỌC). Bộ này chỉ có LEF + 3 lib; QRC lấy từ bộ gpdk045_v_6_0 nếu có
+#, không có GDS/CDL/deck DRC-LVS -> dừng ở mức route + timing + công suất.
 set PDK [expr {[info exists ::env(PDK_DIR)] ? $::env(PDK_DIR) : "/data/loadtest-eda-design/INNOVUS/DESIGN/GPDK/LIBS/GPDK045"}]  ;# pd45_chip/config.sh đặt PDK_DIR
 set LIB_SS [list $PDK/timing/slow.lib]
 set LIB_TT [list $PDK/timing/typical.lib]       ;# có typical: công suất báo ở TT
@@ -52,10 +52,11 @@ set TECH_LEF  ""                          ;# gsclib045.lef đã gồm phần tec
 set CELL_LEFS [list $PDK/gsclib045.lef]
 
 # RC: ưu tiên QRC tech; không có thì dùng captable
-# không có QRC tech trong bộ này: để trống, Innovus dùng RC trong LEF
-set QRC_MIN ""
-set QRC_TYP ""
-set QRC_MAX ""
+# QRC lấy từ pd45_chip/config.sh (GPDK_KIT); trống thì Innovus dùng RC trong LEF
+proc env_file {k} { if {[info exists ::env($k)] && [file exists $::env($k)]} { return $::env($k) }; return "" }
+set QRC_MIN [env_file QRC_FF]
+set QRC_TYP [env_file QRC_TT]
+set QRC_MAX [env_file QRC_SS]
 set CAPTABLE_MIN ""
 set CAPTABLE_TYP ""
 set CAPTABLE_MAX ""
