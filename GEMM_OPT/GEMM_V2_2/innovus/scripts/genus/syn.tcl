@@ -67,6 +67,9 @@ if {$K(ACT)} {
 }
 
 # ---- tổng hợp ----------------------------------------------------------------
+# netlist không có lệnh assign (Innovus đọc assign kém), hằng số qua cell tie
+try_cmd {set_db remove_assigns true}
+try_cmd {set_db use_tiehilo_for_const unique}
 if {$AREA_LEVERS} { foreach e {generic map opt} { try_cmd [list set_db syn_${e}_effort high] } }
 syn_generic
 syn_map

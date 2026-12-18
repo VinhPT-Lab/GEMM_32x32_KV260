@@ -41,6 +41,9 @@ try_cmd {set_db lp_clock_gating_min_flops 4}
 if {$CELLS(icg) ne ""} { try_cmd {set_db lp_clock_gating_cell [get_db lib_cells */$CELLS(icg)]} }
 foreach e {generic map opt} { try_cmd [list set_db syn_${e}_effort high] }
 
+# netlist không có lệnh assign (Innovus đọc assign kém), hằng số qua cell tie
+try_cmd {set_db remove_assigns true}
+try_cmd {set_db use_tiehilo_for_const unique}
 syn_generic
 syn_map
 syn_opt

@@ -89,6 +89,7 @@ proc s01_init {} {
 
 # ============================== 02 floorplan + pad ring ======================
 proc place_one {name x y o} {
+    set x [format %.4f $x]; set y [format %.4f $y]
     first_ok {place_inst $name $x $y $o -fixed} \
              {place_inst $name [list $x $y] $o -fixed} \
              {eval_legacy "placeInstance $name $x $y $o -fixed"}
@@ -133,8 +134,9 @@ proc s02_floorplan {} {
     }
     set k 0
     foreach c $PLAN(corners) { lassign $c x y o; set n corner_[incr k]; new_phys $PAD(corner) $n; place_one $n $x $y $o }
-    if {[llength $PAD(fill)]} {
-        first_ok {add_io_fillers -cells $PAD(fill) -prefix IOFILL} {eval_legacy "addIoFiller -cell {$PAD(fill)} -prefix IOFILL"}
+    # filler pad chỉ nối liền vòng pad: không có cũng không chặn flow
+    if {[llength $PAD(fill)] && ![try_cmd {add_io_fillers -cells $PAD(fill) -prefix IOFILL}]} {
+        try_cmd {eval_legacy "addIoFiller -cell {$PAD(fill)} -prefix IOFILL"}
     }
 
     # --- macro: tìm theo tên trong netlist
@@ -223,9 +225,11 @@ proc s04_place {} {
         set lo [lindex $L 6]; set hi [lindex $L 8]; set wn [weight_nets]
         puts "A1: [llength $wn] weight nets -> $lo..$hi, NDR x2"
         if {[llength $wn] == 0} { puts "WARNING_SKIP: không tìm thấy net nào nối i_weight_matrix" }
-        try_cmd {create_route_rule -name NDR_W2X -width_multiplier [list $lo:$hi 2] -spacing_multiplier [list $lo:$hi 2]}
+        set ndr [try_cmd {create_route_rule -name NDR_W2X -width_multiplier [list $lo:$hi 2] -spacing_multiplier [list $lo:$hi 2]}]
         if {[llength $wn]} {
-            try_cmd {set_route_attributes -nets $wn -route_rule NDR_W2X -bottom_preferred_layer $lo -top_preferred_layer $hi -preferred_routing_layer_effort high}
+            # hai lệnh riêng: NDR lỗi cú pháp thì vẫn giữ được lớp ưu tiên
+            try_cmd {set_route_attributes -nets $wn -bottom_preferred_layer $lo -top_preferred_layer $hi -preferred_routing_layer_effort high}
+            if {$ndr} { try_cmd {set_route_attributes -nets $wn -route_rule NDR_W2X} }
         }
     }
     place_opt_design
@@ -352,12 +356,16 @@ proc s09_signoff {} {
 set STAGES {01_init 02_floorplan 03_power 04_place 05_cts 06_route 07_eco 08_finish 09_signoff}
 set FROM [scan [env_or FROM 01] %d]
 set TO   [scan [env_or TO 09] %d]
+# chạy lại từ FROM thì mọi kết quả từ FROM trở đi của lần trước hết hiệu lực: xoá cổng chặn và tóm tắt cũ
+foreach s $STAGES { if {[scan $s %d] >= $FROM} { file delete -force [file join $RUN gate $s.txt] } }
+file delete -force [file join $RUN summary.txt]
 set started 0
 foreach s $STAGES {
     scan $s %d n
     if {$n < $FROM} continue
     if {!$started && $n > 1} {
         set prev [lindex $STAGES [expr {[lsearch $STAGES $s] - 1}]]
+        if {![file exists [file join $RUN db $prev.db]]} { puts "ERROR_STOP: FROM=$FROM cần db của bước $prev (chưa có)"; exit 2 }
         read_db [file join $RUN db $prev.db]
         # mảng PLAN không nằm trong db: tính lại từ cùng dữ liệu
         if {$n > 2} {
@@ -369,7 +377,8 @@ foreach s $STAGES {
     }
     set started 1
     banner $s
-    s$s
+    # lỗi Tcl giữa bước: in rõ và thoát mã 2, không rơi về dấu nhắc Innovus
+    if {[catch {s$s} e]} { puts "ERROR_STOP: bước $s: $e"; exit 2 }
     save $s
     if {$n >= $TO} break
 }

@@ -13,7 +13,8 @@ banner "INNOVUS  EXP=$EXP  period=$CLK_PERIOD ns"
 set STOP_AFTER [expr {[info exists ::env(STOP_AFTER)] ? $::env(STOP_AFTER) : "08"}]
 foreach s {01_init 02_floorplan 03_powerplan 04_place 05_cts 06_route 07_finish 08_signoff} {
     banner $s
-    source [file join $HERE $s.tcl]
+    # lỗi Tcl giữa bước: in rõ và thoát mã 2, không rơi về dấu nhắc Innovus
+    if {[catch {source [file join $HERE $s.tcl]} e]} { puts "ERROR_STOP: bước $s: $e"; exit 2 }
     write_db [file join $RUN db $s.db]
     if {[scan $s %d] == [scan $STOP_AFTER %d]} { break }   ;# so số: STOP_AFTER=05 qua expr thành 5
 }

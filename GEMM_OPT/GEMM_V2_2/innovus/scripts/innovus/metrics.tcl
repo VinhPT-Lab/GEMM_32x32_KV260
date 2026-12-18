@@ -127,6 +127,8 @@ proc inv_checks {stage} {
     set R [file join $RUN rpt]
     set kv {}
     set drc NA; set ant NA
+    # marker cũ (antenna, connectivity của lần đo trước) không được đếm vào DRC lần này
+    catch { delete_markers -all }
     catch { check_drc -out_file $R/drc_$stage.rpt; set drc [llength [get_db markers]] }
     catch { delete_markers -all }
     catch { check_process_antenna -out_file $R/antenna_$stage.rpt; set ant [llength [get_db markers]] }

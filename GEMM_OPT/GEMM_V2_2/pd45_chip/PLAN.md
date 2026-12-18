@@ -6,7 +6,8 @@ Mọi bước nối nhau bằng **cổng chặn**: bước nào không đạt th
 
 ## 1. Chuẩn bị (5 phút)
 
-Chép cả thư mục `GEMM32_V2_2` lên server, giữ nguyên `innovus/` và `pd45_chip/` cạnh nhau.
+Chép cả thư mục `GEMM32_V2_2` lên server (trên GitHub là `GEMM_OPT/GEMM_V2_2`, nhánh `gemm-opt`), giữ nguyên `innovus/` và `pd45_chip/` cạnh nhau.
+Chép thêm `gpdk045_v_6_0.tar.gz` (409 MB, không có trên GitHub).
 
     cd GEMM32_V2_2/pd45_chip
     chmod +x run_chip.sh
@@ -33,7 +34,9 @@ Chép cả thư mục `GEMM32_V2_2` lên server, giữ nguyên `innovus/` và `p
 | Thang mật độ row khác | `ROW_UTILS="88 85" ./run_chip.sh row` |
 | Độ nhạy SRAM (chạy thêm sau lần chính) | `SRAM_UM2_PER_BIT=1.20 ./run_chip.sh abstract syn pnr report` (chép `runs/chip` ra chỗ khác trước) |
 
-Mức row nào đã chạy và đạt thì lần sau không chạy lại.
+Mức row nào đã chạy và đạt thì lần sau không chạy lại. Mức chạy lại thì kết quả cũ của mức đó bị xoá trước.
+Log cũ của mỗi tool chuyển vào `log/old/<giờ>/`; cổng chặn từ bước `FROM` trở đi bị xoá trước khi chạy, nên report chỉ có kết quả của lần chạy này.
+Lỗi Tcl giữa một bước in `ERROR_STOP: bước ...` và dừng flow, không treo ở dấu nhắc Innovus.
 
 ## 3. Các bước và cổng chặn
 
@@ -57,6 +60,8 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
 - `run.log` (hoặc 40 dòng cuối)
 - `runs/row/chosen.txt`, `runs/row/macro.txt`
 - `runs/chip/gate/*.txt`, `runs/chip/summary.txt`, `runs/chip/rpt/plan.svg`
+- Các dòng có `IMPEXT` hoặc `RC corner` trong log Innovus chip và row: QRC có nạp và map lớp được không
+- `runs/chip/rpt/drv_*.rpt` nếu `drv` khác 0
 - `runs/log/warnings_try.txt`: lệnh lệch cú pháp so với bản Innovus trên server (đã bỏ qua, cần sửa cho lần sau)
 
 ## 5. Quyết định đã chốt
@@ -67,7 +72,7 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
 | Phân cấp | 1 PE row cứng, dùng lại 32 lần | Như bản SKY130; row nhỏ thì ép mật độ được cao | Row xong mới ghép chip |
 | Clock | 10 ns cho row và chip | Row cũ dư 4,32 ns: tool dùng cell nhỏ | Ép nhanh hơn sẽ làm to cell |
 | Buffer | N tối đa 64 | SRAM 84 -> 50 KiB, chậm khoảng 1% với DMA lý tưởng | Phần mềm chia tile N <= 64 |
-| SRAM | 4 macro 64x512 (feature), 4 + 13 macro 64x256 (weight, accumulator) | Ít macro, chân cùng một cạnh | Abstract ước lượng 1,20 um²/bit |
+| SRAM | 4 macro 64x512 (feature), 4 + 13 macro 64x256 (weight, accumulator); RAM weight lật dọc (MX) cho chân quay xuống mảng | Ít macro, chân cùng một cạnh | Abstract theo mật độ OpenRAM: 3,15 / 3,72 um²/bit |
 | Clock gating | Bật ở row và chip | -2,6% core, -4,7% pJ/MAC (báo cáo 2/12) | Tên ICG lấy tự động từ LEF |
 | Mật độ row | Thang 93 -> 75%, lấy mức cao nhất còn sạch | 0,70 đã cho -21,4% core | Dày quá thì không còn chỗ cho ECO |
 | Lever diện tích | Genus effort high, area recovery, area reclaim sau route (bảo toàn hold/setup), place cong effort high | Mỗi lệnh lệch version chỉ bị bỏ qua, có ghi log | |
@@ -77,19 +82,23 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
 | Hình row | Cao đúng 19 hàng cell, lề 0, 32 cột rộng bằng nhau | Rail trên/dưới khác net; xếp ở hàng chẵn, khe 1 hàng thì hai row không chập rail | `plan.tcl` dừng nếu số hàng chẵn |
 | Chân row | psum vào (trên) và ra (dưới) cùng x, weight ở trên, Metal4, trên track | Row trên nối row dưới bằng đoạn M4 thẳng 1,71 um | Sọc nguồn M4 mỗi 4 cột, chân nằm sau sọc |
 | Trong mảng | Chặn cell, cắt hàng cell | Khe 1 hàng không có nguồn tốt | Thanh ghi lệch pha nằm ở kênh trái và dải dưới |
+| RC dây | QRC rcworst/typical/rcbest của gpdk045_v_6_0 cho cả row và chip | Timing sau route sát thực tế hơn RC trong LEF | Row và chip phải cùng bộ QRC; thiếu file thì về RC trong LEF |
+| Dây weight | 256 dây đi M7–M9, rộng và giãn gấp đôi | Dài khoảng 1,1 mm qua mảng không đặt được buffer | Chỉ ở mức chip; row vẫn chỉ dùng M1–M4 |
 | Decap | Lượt riêng **trước** filler, ở cả row và chip: mọi khe trống vừa decap đều thành decap | Tụ nguồn không tốn thêm diện tích; chung một lệnh thì FILL to có thể chiếm khe trước | Không có Voltus/PGV cho macro nên không đặt decap theo IR; số decap ghi trong `summary.txt` |
+| Metal fill | Không chèn trong row; chip chưa chèn (chưa có GDS) | Fill trong row đè lên dây M5+ của chip | Khi có GDS thì fill ở mức chip |
 | ECO | Sau route tối đa 5 vòng, sau filler thêm 1 vòng | Sửa DRC, DRV, hold còn sót | Không sửa row ở mức chip |
 
 ## 6. Floorplan chip (ước lượng)
 
-![plan](plan_estimate.svg)
+![plan](plan_estimate_openram.svg)
+
+Hình trên là mức SRAM OpenRAM (mặc định). Mức 1,20 um²/bit: [plan_estimate.svg](plan_estimate.svg).
 
 - Trên: 4 RAM weight. Trái: 4 RAM feature + kênh 40 um cho thanh ghi lệch hàng. Giữa: 32 row, row 0 trên cùng.
   Dưới mảng: dải cell lệch cột/cộng dồn. Đáy: 13 RAM accumulator.
 - Số trên giả định row 1203 x 32,5 um và 120.000 um² cell mức chip.
   SRAM theo OpenRAM (mặc định): die khoảng 2,00 x 2,74 mm = 5,5 mm², core 3,85 mm².
   SRAM 1,20 um²/bit (mức thương mại): die khoảng 1,80 x 1,95 mm = 3,5 mm², core 2,25 mm². Cả hai không bị pad-limited.
-  Hình vẽ là mức 1,20.
   Số thật nằm trong `runs/chip/summary.txt`.
 - 60 pad tín hiệu + 24 pad nguồn (8 VDD, 8 VSS, 4 VDDIO, 4 VSSIO) + 4 góc: 21 pad mỗi cạnh.
 
@@ -100,6 +109,11 @@ Mức row nào đã chạy và đạt thì lần sau không chạy lại.
 - `plan.tcl`: không chồng lấn, nằm trong core/die; tự bắt row cao chẵn và macro chồng nhau.
 - Chạy khô `run_chip.sh` bằng genus/innovus giả: đủ các bước; `FROM`/`TO` đúng; cổng FAIL dừng flow; ECO dừng sau 5 vòng.
   Chân row: 1600 chân, psum vào/ra cùng x, không đè sọc nguồn.
+- Cổng DRV: giả lập DRV không sửa được thì ECO chạy đủ 5 vòng rồi cổng 07 chặn.
+- QRC: có `GPDK_KIT` thì cả row và chip ghi `-qrc_tech` đúng 3 góc; không có thì giữ RC trong LEF; sai đường dẫn thì in WARNING.
+- Test âm (lệnh tool giả báo lỗi): lỗi Tcl ở bước 04 thì dừng, xoá cổng 04-09 cũ; Genus chip lỗi thì không dùng netlist cũ;
+  row lỗi thì thử mức sau; `FROM=05` thiếu db 04 thì dừng; `TO=02` chỉ còn cổng 02.
+- Gói gpdk045_v_6_0: giải nén thử, bản 6.0 của Cadence (09/2019), không có script hay link ra ngoài gói.
 
 ## 8. Giới hạn phải ghi trong báo cáo
 

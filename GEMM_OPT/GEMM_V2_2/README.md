@@ -155,7 +155,7 @@ Khác gói cũ:
 
 Nếu script trên server mới hơn bản trong Downloads, chỉ chép `rtl/`, `sim/`, hai dòng `RST_PORT` và `HDL_DEFINES` trong env, đoạn `RST_PORT` trong `common.tcl`, và `02_floorplan.tcl`. Phải chạy lại `base` với RTL mới rồi mới so các thí nghiệm khác.
 
-Muốn PD cả lõi GEMM thì cần macro SRAM 45nm (LEF và LIB, 42 macro 32×512 loại 1 ghi 1 đọc). Bộ GPDK045 trên server chỉ có cell chuẩn.
+PD cả chip (pad ring, 32 row, 21 SRAM) nằm trong [pd45_chip/PLAN.md](pd45_chip/PLAN.md). GPDK045 không có SRAM nên SRAM là abstract theo mật độ OpenRAM FreePDK45.
 
 ## 8. Còn giảm được nữa nhưng chưa làm
 

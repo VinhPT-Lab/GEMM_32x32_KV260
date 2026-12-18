@@ -13,12 +13,15 @@ R=$ROOT/runs
 mkdir -p "$R/log" "$R/abstract" "$R/row" "$R/chip/log"
 export TECH_TCL=$R/abstract/tech.tcl PDK=gpdk045
 die() { echo "!! $*"; exit 1; }
+# log cũ của cùng tool chuyển vào log/old/<giờ>/: grep chỉ thấy lần chạy này (Innovus/Genus không tự xoá log cũ)
+fresh() { local d; d=$(dirname "$1")/old/$(date +%Y%m%d_%H%M%S); for f in "$1".log* "$1".cmd*; do [ -e "$f" ] && mkdir -p "$d" && mv "$f" "$d/"; done; return 0; }
 
 st_preflight() {
     for t in genus innovus python3; do command -v $t >/dev/null || die "không có lệnh $t trong PATH (module load ...?)"; done
     for f in "$STD_LEF" "$LIB_SS" "$LIB_TT" "$LIB_FF"; do [ -f "$f" ] || die "thiếu $f: sửa config.sh"; done
     [ -z "$GIO_LEF" ] || [ -f "$GIO_LEF" ] || die "GIO_LEF=$GIO_LEF không tồn tại"
-    (cd "$R/log" && innovus $INNOVUS_OPTS -files "$ROOT/scripts/preflight.tcl" -log "$R/log/preflight") || true
+    fresh "$R/log/preflight"
+    (cd "$R/log" && innovus $INNOVUS_OPTS -files "$ROOT/scripts/preflight.tcl" -log "$R/log/preflight" < /dev/null) || true
     grep -h "PREFLIGHT" "$R"/log/preflight.log* || true
     grep -q "PREFLIGHT_OK" "$R"/log/preflight.log* || die "preflight lỗi: xem $R/log/preflight.log"
 }
@@ -36,10 +39,13 @@ st_row() {
             echo "== row $exp: đã đạt từ lần trước"
         else
             echo "== row $exp: Genus + Innovus"
-            mkdir -p "$run/log"
+            # kết quả cũ của mức này bị xoá: row_ok.py chỉ được đọc kết quả của lần chạy này
+            rm -rf "$run/out" "$run/metrics" "$run/syn/netlist.v"
+            mkdir -p "$run/log"; fresh "$run/log/genus"; fresh "$run/log/innovus"
             if ! (cd "$run" && export EXP=$exp \
-                  && genus -no_gui -files "$ROWFLOW/scripts/genus/syn.tcl" -log "$run/log/genus" \
-                  && innovus $INNOVUS_OPTS -files "$ROWFLOW/scripts/innovus/run_pnr.tcl" -log "$run/log/innovus"); then
+                  && genus -no_gui -files "$ROWFLOW/scripts/genus/syn.tcl" -log "$run/log/genus" < /dev/null \
+                  && [ -s "$run/syn/netlist.v" ] \
+                  && innovus $INNOVUS_OPTS -files "$ROWFLOW/scripts/innovus/run_pnr.tcl" -log "$run/log/innovus" < /dev/null); then
                 echo "-- $exp: tool dừng giữa chừng (xem $run/log), thử mức thấp hơn"; continue
             fi
         fi
@@ -55,16 +61,21 @@ st_row() {
 
 st_syn() {
     [ -f "$R/row/chosen.txt" ] || die "chưa có row cứng: chạy bước row trước"
-    (cd "$R/chip" && genus -no_gui -files "$ROOT/scripts/chip_syn.tcl" -log "$R/chip/log/genus")
-    [ -f "$R/chip/out/chip.v" ] || die "Genus chip không ra netlist: xem $R/chip/log/genus.log"
+    rm -f "$R/chip/out/chip.v" "$R/chip/out/chip.sdc"; fresh "$R/chip/log/genus"
+    (cd "$R/chip" && genus -no_gui -files "$ROOT/scripts/chip_syn.tcl" -log "$R/chip/log/genus" < /dev/null) || true
+    grep -h "ERROR_STOP\|^macros:" "$R"/chip/log/genus.log* 2>/dev/null || true
+    grep -q "GENUS CHIP DONE" "$R"/chip/log/genus.log* 2>/dev/null && [ -s "$R/chip/out/chip.v" ] \
+        || die "Genus chip dừng giữa chừng: xem $R/chip/log/genus.log"
 }
 
 st_pnr() {
     [ -f "$R/chip/out/chip.v" ] || die "chưa có netlist chip: chạy bước syn trước"
     local rc=0
-    (cd "$R/chip" && innovus $INNOVUS_OPTS -files "$ROOT/scripts/chip_pnr.tcl" -log "$R/chip/log/innovus") || rc=$?
+    fresh "$R/chip/log/innovus"
+    (cd "$R/chip" && innovus $INNOVUS_OPTS -files "$ROOT/scripts/chip_pnr.tcl" -log "$R/chip/log/innovus" < /dev/null) || rc=$?
     grep -h "^GATE\|ERROR_STOP" "$R"/chip/log/innovus.log* 2>/dev/null | tail -12 || true
     [ $rc -eq 0 ] || die "Innovus chip dừng (mã $rc): xem dòng GATE/ERROR_STOP ở trên, $R/chip/gate/ và $R/chip/log/innovus.log"
+    grep -q "INNOVUS CHIP DONE" "$R"/chip/log/innovus.log* 2>/dev/null || die "Innovus chip dừng giữa chừng (không tới INNOVUS CHIP DONE): xem $R/chip/log/innovus.log"
 }
 
 st_report() {

@@ -29,7 +29,7 @@ set DRIVE_PIN  Y                 ;# không có cell này thì SDC tự dùng INP
 set INPUT_TRANSITION 0.05        ;# ns
 
 # ---- Máy -------------------------------------------------------------------
-set CORES 4
+set CORES [expr {[info exists ::env(CORES)] ? $::env(CORES) : 4}]   ;# pd45_chip/config.sh đặt CORES
 
 # ---- Thư viện cell chuẩn ---------------------------------------------------
 # GPDK045 trên server (chỉ ĐỌC). Bộ này chỉ có LEF + 3 lib; QRC lấy từ bộ gpdk045_v_6_0 nếu có
@@ -131,4 +131,7 @@ if {[info exists ::env(TECH_TCL)] && [file exists $::env(TECH_TCL)]} {
     if {[llength $DECAP_CELLS] == 0}  { set DECAP_CELLS  $CELLS(decap) }
     if {$ANTENNA_CELL eq ""}          { set ANTENNA_CELL $CELLS(antenna) }
     if {$ICG_CELL eq ""}              { set ICG_CELL     $CELLS(icg) }
+    # cell clock đúng tên có trong LEF (danh sách gõ tay ở trên có thể lệch thư viện)
+    if {[llength $CELLS(clkbuf)]}     { set CTS_BUF_CELLS $CELLS(clkbuf) }
+    if {[llength $CELLS(clkinv)]}     { set CTS_INV_CELLS $CELLS(clkinv) }
 }

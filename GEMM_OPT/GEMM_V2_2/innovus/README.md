@@ -14,7 +14,7 @@ Số liệu cũ của row_v1 không dùng làm mốc cho RTL này: chạy lại 
 | PDK | File env | Có gì | Chạy |
 |---|---|---|---|
 | tsmc18 (180 nm, lab) | `env.tcl` | lib slow/fast, LEF, QRC | `./run_exp.sh base` |
-| GPDK045 (45 nm) | `env_gpdk045.tcl` | lib slow/typical/fast, một file LEF; không QRC, không GDS/CDL/deck DRC-LVS | `PDK=gpdk045 ./run_exp.sh base` |
+| GPDK045 (45 nm) | `env_gpdk045.tcl` | lib slow/typical/fast, một file LEF; QRC lấy từ gói gpdk045_v_6_0 nếu đặt `GPDK_KIT`; không GDS/CDL | `PDK=gpdk045 ./run_exp.sh base` |
 
 - Kết quả hai PDK để riêng: `runs/tsmc18/<exp>` và `runs/gpdk045/<exp>`. Bảng `results/summary.md` có cột `pdk`, và % luôn so với `base` của cùng PDK.
 - Bộ GPDK045 trên server chỉ chạy được tới route, timing và công suất, vì không có RC chính xác và không có deck signoff. Số của nó dùng để so xu hướng giữa các thí nghiệm.

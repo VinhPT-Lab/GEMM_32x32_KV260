@@ -47,8 +47,10 @@ opt_design -post_route -drv
 opt_design -post_route -setup -hold
 tcheck eco
 
-# 6. metal fill
-if {[llength $FILL_LAYERS] > 0} {
+# 6. metal fill: macro row thì không (chip đi dây M5 trở lên ngay trên row; fill làm ở mức chip)
+if {$K(MACRO)} {
+    skip "macro row: không chèn metal fill"
+} elseif {[llength $FILL_LAYERS] > 0} {
     lab10 fill [list [list add_metal_fill -layers $FILL_LAYERS -nets [list $GND_NET]]]
 } else {
     lab10 fill { {add_metal_fill} }

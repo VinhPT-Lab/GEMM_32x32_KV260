@@ -64,7 +64,8 @@ proc chip_plan {row_w row_h std_area} {
     for {set k 0} {$k < 13} {incr k} { lappend M [list acc$k GEMM_RAM_64X256 [expr {$m + [lindex $acc $k]}] [expr {$m + $acc_y}] $aw $ah R0] }
     for {set k 0} {$k < 4} {incr k} {
         lappend M [list feat$k GEMM_RAM_64X512 [expr {$m + $fx}] [expr {$m + [lindex $feat $k]}] $fw $fh R0]
-        lappend M [list wgt$k GEMM_RAM_64X256 [expr {$m + [lindex $wx $k]}] [expr {$m + $wy}] $aw $ah R0]
+        # MX: lật dọc, chân (cạnh trên của RAM) quay xuống đỉnh mảng -> dây weight ngắn
+        lappend M [list wgt$k GEMM_RAM_64X256 [expr {$m + [lindex $wx $k]}] [expr {$m + $wy}] $aw $ah MX]
     }
     for {set r 0} {$r < 32} {incr r} {
         lappend M [list row$r ProcessingElementRow [expr {$m + $xa}] [expr {$m + $ya + (31 - $r)*$pitch}] $row_w $row_h R0]
