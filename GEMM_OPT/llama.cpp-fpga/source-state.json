@@ -1,4 +1,0 @@
-{
-  "commit": "26c4f74c721af944961d61e71f27a9ad41021027",
-  "working_tree": " M ggml/CMakeLists.txt\n M ggml/src/CMakeLists.txt\n M ggml/src/ggml-backend-reg.cpp\n?? ggml/include/ggml-fpga.h\n?? ggml/src/ggml-fpga/CMakeLists.txt\n?? ggml/src/ggml-fpga/README.md\n?? ggml/src/ggml-fpga/fpga-cache.cpp\n?? ggml/src/ggml-fpga/fpga-internal.h\n?? ggml/src/ggml-fpga/fpga-linux.cpp\n?? ggml/src/ggml-fpga/fpga-mem-opt.cpp\n?? ggml/src/ggml-fpga/fpga-pack.cpp\n?? ggml/src/ggml-fpga/fpga-uapi.h\n?? ggml/src/ggml-fpga/ggml-fpga.cpp\n"
-}

@@ -3338,6 +3338,12 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
 
         // TODO: move fused-op detection into ggml_graph_plan so fusion decisions are made once at planning time
         // Try fused ops, fall back to normal compute
+#ifdef V21_TIMING
+        extern uint64_t v21_clock(int cpu);
+        extern void v21_record(int worker, int matmul, uint64_t start, uint64_t thread_start);
+        uint64_t wall_start = v21_clock(0);
+        uint64_t cpu_start = v21_clock(1);
+#endif
         const int n_fused = ggml_cpu_try_fuse_ops(cgraph, node_n, &params, cplan);
         if (n_fused > 0) {
             node_n += n_fused;
@@ -3345,6 +3351,9 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
             ggml_compute_forward(&params, node);
         }
 
+#ifdef V21_TIMING
+        v21_record(state->ith, node->op == GGML_OP_MUL_MAT, wall_start, cpu_start);
+#endif
         if (state->ith == 0 && cplan->abort_callback &&
                 cplan->abort_callback(cplan->abort_callback_data)) {
             atomic_store_explicit(&tp->abort, node_n + 1, memory_order_relaxed);

@@ -46,10 +46,16 @@ const char * reject(const ggml_tensor & op) {
         op.ne[0] != w.ne[1] || op.ne[1] != x.ne[1]) {
         return "shape";
     }
+    // Extra formats only for static model projections, never dynamic attention operands.
+    const bool extended = selected() != mode::mem_opt && w.op == GGML_OP_NONE && w.buffer &&
+        ggml_backend_buffer_get_usage(w.buffer) == GGML_BACKEND_BUFFER_USAGE_WEIGHTS &&
+        (w.type == GGML_TYPE_Q5_0 || w.type == GGML_TYPE_Q5_1 || w.type == GGML_TYPE_Q4_1 ||
+         w.type == GGML_TYPE_Q2_K || w.type == GGML_TYPE_Q3_K || w.type == GGML_TYPE_F16 ||
+         w.type == GGML_TYPE_BF16 || w.type == GGML_TYPE_F32);
     if (x.type != GGML_TYPE_F32 || op.type != GGML_TYPE_F32 ||
-        (w.type != GGML_TYPE_Q4_K && w.type != GGML_TYPE_Q6_K && w.type != GGML_TYPE_Q4_0 &&
+        (!extended && w.type != GGML_TYPE_Q4_K && w.type != GGML_TYPE_Q6_K && w.type != GGML_TYPE_Q4_0 &&
          w.type != GGML_TYPE_Q5_K && w.type != GGML_TYPE_Q8_0) ||
-        !ggml_get_type_traits(w.type)->to_float || w.ne[0] % ggml_blck_size(w.type)) {
+        (w.type != GGML_TYPE_F32 && !ggml_get_type_traits(w.type)->to_float) || w.ne[0] % ggml_blck_size(w.type)) {
         return "dtype";
     }
     if (op.src[2] || op.src[3] || ggml_prec_get_acc(&op) != GGML_PREC_UNDEFINED ||
@@ -66,9 +72,12 @@ const char * reject(const ggml_tensor & op) {
             return "buffer";
         }
     }
+    if (extended && (w.ne[0] < 64 || w.ne[1] < 32 || double(x.ne[1])*w.ne[0]*w.ne[1] < 262144))
+        return "small_projection";
     return nullptr;
 }
 
+stats * phase_stats = nullptr;
 struct context {
     stats p;
     cache panels{cache_limit(), p, available, true};
@@ -78,6 +87,7 @@ struct context {
 
 static std::map<std::string, uint64_t> rejected;
 static std::mutex report_lock;
+static std::map<std::string,uint64_t> details;
 
 static void release(ggml_backend_t backend) {
     auto * ctx = static_cast<context *>(backend->context);
@@ -95,8 +105,14 @@ static void release(ggml_backend_t backend) {
         FPGA_FIELD(feature); FPGA_FIELD(weight); FPGA_FIELD(output);
         FPGA_FIELD(w_deq); FPGA_FIELD(w_quant); FPGA_FIELD(w_pack);
         FPGA_FIELD(x_quant); FPGA_FIELD(x_pack); FPGA_FIELD(lookup); FPGA_FIELD(config);
+    FPGA_FIELD(unpack_deq); FPGA_FIELD(cpu_prepare); FPGA_FIELD(failed_jobs);
+    FPGA_FIELD(x_panels); FPGA_FIELD(x_elements);
         FPGA_FIELD(job); FPGA_FIELD(submit); FPGA_FIELD(poll);
         FPGA_FIELD(unpack); FPGA_FIELD(deq); FPGA_FIELD(total);
+        FPGA_FIELD(dma_feature); FPGA_FIELD(dma_weight); FPGA_FIELD(dma_result);
+        FPGA_FIELD(dma_input_copy);
+        FPGA_FIELD(dma_wall); FPGA_FIELD(dma_copy); FPGA_FIELD(dma_arm); FPGA_FIELD(dma_yield);
+        FPGA_FIELD(hardware); FPGA_FIELD(worker_thread); FPGA_FIELD(lookup_thread); FPGA_FIELD(copy_thread);
 #undef FPGA_FIELD
         std::fprintf(stderr, ",\"shapes_mkn\":[");
         bool comma = false;
@@ -112,8 +128,15 @@ static void release(ggml_backend_t backend) {
             std::fprintf(stderr, "%s\"%s\":%llu", comma ? "," : "", pair.first.c_str(), (unsigned long long) pair.second);
             comma = true;
         }
-        std::fprintf(stderr, "}}\n");
+        std::fprintf(stderr, "},\"reject_details\":{");
+    comma = false;
+    for (const auto & item : details) {
+        std::fprintf(stderr,"%s\"%s\":%llu",comma?",":"",item.first.c_str(),(unsigned long long)item.second);
+        comma = true;
     }
+    std::fprintf(stderr, "}}\n");
+    }
+    if (phase_stats == &ctx->p) phase_stats = nullptr;
     delete ctx;
     delete backend;
 }
@@ -121,6 +144,7 @@ static void release(ggml_backend_t backend) {
 static ggml_status compute(ggml_backend_t backend, ggml_cgraph * graph) {
     auto & ctx = *static_cast<context *>(backend->context);
     std::lock_guard<std::mutex> guard(hardware().lock);
+    if (ctx.p.enabled) phase_stats = &ctx.p;
     timer elapsed(ctx.p.enabled, ctx.p.total);
     try {
         auto & panels = ctx.panels;
@@ -129,11 +153,17 @@ static ggml_status compute(ggml_backend_t backend, ggml_cgraph * graph) {
             if (!(node.flags & GGML_TENSOR_FLAG_COMPUTE) || metadata(node.op)) {
                 continue;
             }
+            const uint64_t hits = ctx.p.hits, misses = ctx.p.misses;
             if (!hardware().healthy || reject(node) || available() < scratch || !multiply(node, hardware(), panels)) {
                 panels.trim(0);
                 return GGML_STATUS_FAILED;
             }
             if (ctx.p.enabled) {
+                if (flag("GGML_FPGA_TRACE")) {
+                    std::fprintf(stderr,"ACCEL %p %lld %lld %lld %llu %llu\n",(void *)&node,
+                        (long long)node.ne[1],(long long)node.src[0]->ne[0],(long long)node.ne[0],
+                        (unsigned long long)(ctx.p.hits-hits),(unsigned long long)(ctx.p.misses-misses));
+                }
                 ++ctx.shapes[{node.ne[1],node.src[0]->ne[0],node.ne[0]}];
             }
         }
@@ -181,6 +211,11 @@ static ggml_backend_device_i device_interface() {
     d.supports_buft = [](ggml_backend_dev_t, ggml_backend_buffer_type_t type) {
         return standard_buffer(type);
     };
+    // GGML asks higher-priority devices explicitly when the weights reside on CPU.
+    d.offload_op = [](ggml_backend_dev_t, const ggml_tensor * op) {
+        return selected() == mode::v21 && hardware().healthy && !reject(*op) &&
+               double(op->ne[1])*op->ne[0]*op->src[0]->ne[0] >= 262144;
+    };
     d.supports_op = [](ggml_backend_dev_t, const ggml_tensor * op) {
         if (metadata(op->op)) {
             return true;
@@ -191,7 +226,18 @@ static ggml_backend_device_i device_interface() {
         }
         if (reason && profiling && op->op == GGML_OP_MUL_MAT) {
             std::lock_guard<std::mutex> guard(report_lock);
-            try { ++rejected[reason]; } catch (const std::bad_alloc &) {}
+            try {
+                ++rejected[reason];
+                if (op->src[0] && op->src[1]) {
+                    const auto & w = *op->src[0], & x = *op->src[1];
+                    char key[256];
+                    std::snprintf(key,sizeof(key),"%s/%s/%s/%s/%lld/%lld/%lld/%lld/%lld",reason,
+                        ggml_type_name(w.type),ggml_type_name(x.type),ggml_type_name(op->type),
+                        (long long)x.ne[1],(long long)w.ne[0],(long long)w.ne[1],
+                        (long long)op->ne[2],(long long)op->ne[3]);
+                    ++details[key];
+                }
+            } catch (const std::bad_alloc &) {}
         }
         return !reason;
     };

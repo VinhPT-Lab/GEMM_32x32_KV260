@@ -29,7 +29,26 @@ inline mode selected() {
     return value;
 }
 
+inline uint64_t thread_ns() {
+#ifdef __linux__
+    timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)) std::abort();
+    return uint64_t(ts.tv_sec)*1000000000 + ts.tv_nsec;
+#else
+    return 0; // Host mock has no Linux thread clock.
+#endif
+}
+struct thread_timer {
+    bool on;
+    uint64_t & dst, start;
+    thread_timer(bool enabled, uint64_t & value): on(enabled), dst(value), start(on ? thread_ns() : 0) {}
+    ~thread_timer() { if (on) dst += thread_ns()-start; }
+};
 struct stats {
+    uint64_t dma_feature=0, dma_weight=0, dma_result=0, dma_wall=0, dma_copy=0;
+    uint64_t dma_input_copy=0, dma_arm=0, dma_yield=0, hardware=0, worker_thread=0, lookup_thread=0, copy_thread=0;
+    uint64_t unpack_deq = 0, cpu_prepare = 0, failed_jobs = 0;
+    uint64_t x_panels = 0, x_elements = 0;
     uint64_t table_hits = 0, table_misses = 0;
     uint64_t checked = 0, mismatches = 0, clipped = 0, shift_ns = 0, verify_ns = 0;
     uint64_t dma_transactions = 0, software_tiles = 0, accumulation = 0, endpoints = 0;
@@ -41,6 +60,24 @@ struct stats {
     uint64_t lookup = 0, config = 0, job = 0, submit = 0, poll = 0, unpack = 0, deq = 0, total = 0;
 };
 
+// Stream the union in event order. Completion is latched once per launch.
+struct dma_windows {
+    stats & p;
+    clock::time_point start[3], first;
+    unsigned active = 0;
+    void begin(unsigned ch, clock::time_point now = clock::now()) {
+        if (!active) first = now;
+        start[ch] = now;
+        active |= 1u << ch;
+    }
+    void finish(unsigned ch, clock::time_point now = clock::now()) {
+        if (!(active & (1u << ch))) return;
+        auto & sum = ch == 0 ? p.dma_feature : ch == 1 ? p.dma_weight : p.dma_result;
+        sum += std::chrono::duration_cast<std::chrono::nanoseconds>(now-start[ch]).count();
+        active &= ~(1u << ch);
+        if (!active) p.dma_wall += std::chrono::duration_cast<std::chrono::nanoseconds>(now-first).count();
+    }
+};
 struct timer {
     uint64_t * counter;
     clock::time_point start;
@@ -70,6 +107,7 @@ enum class state { idle, active, complete, failed };
 // A transport owns the exclusive device lease and coherent or explicitly synced staging buffers.
 struct transport {
     virtual ~transport() = default;
+    virtual bool checked_config() const { return false; }
     virtual bool idle() = 0;
     virtual bool write(unsigned offset, uint32_t value) = 0;
     virtual bool read(unsigned offset, uint32_t & value) = 0;
@@ -125,6 +163,8 @@ struct panel {
 struct cache {
     mode variant = mode::v21;
     struct entry;
+    static constexpr size_t buckets = 1024;
+    entry * index[buckets]{};
     entry * head = nullptr;
     size_t limit;
     bool admit = true;

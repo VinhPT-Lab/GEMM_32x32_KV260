@@ -20,6 +20,20 @@ bool valid_dma(uint64_t address, size_t bytes, size_t capacity) {
            bytes <= capacity && bytes - 1 <= UINT32_MAX - address;
 }
 
+static thread_local dma_windows * tracking;
+struct track_scope {
+    dma_windows * previous = tracking;
+    explicit track_scope(dma_windows * value) { tracking = value; }
+    ~track_scope() { tracking = previous; }
+};
+static void copy_buffer(void * dst, const void * src, size_t bytes) {
+    if (!tracking) return (void)std::memcpy(dst,src,bytes);
+    auto & p = tracking->p;
+    thread_timer cpu(true,p.copy_thread);
+    timer elapsed(true,p.dma_copy);
+    std::memcpy(dst,src,bytes);
+}
+
 bool linux_transport::arm(size_t bytes) {
     const auto dst = buffer(2);
     return dst.mapping && valid_dma(dst.address, bytes, dst.capacity) &&
@@ -34,7 +48,12 @@ bool linux_transport::submit(unsigned channel, const int8_t * data, size_t bytes
     if (!dst.mapping || !valid_dma(dst.address, bytes, dst.capacity)) {
         return false;
     }
-    std::memcpy(dst.mapping, data, bytes);
+    if (static_cast<const void *>(dst.mapping) != data) {
+        const auto old = tracking ? tracking->p.dma_copy : 0;
+        copy_buffer(dst.mapping, data, bytes);
+        if (tracking) tracking->p.dma_input_copy += tracking->p.dma_copy-old;
+    }
+    if (tracking) tracking->begin(channel);
     return sync(channel, bytes, false) && launch(channel, uint32_t(dst.address), bytes);
 }
 
@@ -45,7 +64,7 @@ bool linux_transport::receive(uint8_t * data, size_t bytes) {
         return false;
     }
     if (data != src.mapping) {
-        std::memcpy(data, src.mapping, bytes);
+        copy_buffer(data, src.mapping, bytes);
     }
     return true;
 }
@@ -151,6 +170,11 @@ public:
         return true;
     }
 
+    // GEMM_WRITE checks busy and reads back. S2MM launch checks idle and both registers.
+    bool checked_config() const override {
+        static const bool strict = flag("GGML_FPGA_STRICT_IO");
+        return selected() == mode::v21 && !strict;
+    }
     bool idle() override { return command(GEMM_IDLE); }
     bool write(unsigned offset, uint32_t value) override { return command(GEMM_WRITE, offset, value); }
     bool read(unsigned offset, uint32_t & value) override {
@@ -217,6 +241,9 @@ std::unique_ptr<transport> probe_linux() {
 
 static bool transaction(transport & io, shape s, const int8_t * x, const int8_t * w, uint8_t * y,
                         stats & p, clock::time_point deadline) {
+    timer hardware(p.enabled,p.hardware);
+    dma_windows windows{p, {}, {}, 0};
+    track_scope scope(p.enabled ? &windows : nullptr);
     constexpr unsigned chunks = 0x00, control = 0x04, status = 0x08, config = 0x0c;
     constexpr uint32_t busy = 1, done = 2, error = 4;
     const uint32_t tile_config = (s.n << 8) | s.m;
@@ -224,13 +251,19 @@ static bool transaction(transport & io, shape s, const int8_t * x, const int8_t 
     uint32_t value = 0;
     {
         timer t(p.enabled, p.config);
-        if (!io.idle() || !io.read(status, value) || (value & busy) ||
-            !io.write(config, tile_config) || !io.read(config, value) || value != tile_config ||
-            !io.write(chunks, count) || !io.read(chunks, value) || value != count ||
-            !io.arm(s.result_bytes())) {
+        const bool verify = !io.checked_config();
+        if ((verify && (!io.idle() || !io.read(status, value) || (value & busy))) ||
+            !io.write(config, tile_config) || (verify && (!io.read(config, value) || value != tile_config)) ||
+            !io.write(chunks, count) || (verify && (!io.read(chunks, value) || value != count))) return false;
+    }
+    {
+        timer arm_time(p.enabled,p.dma_arm);
+        if (p.enabled) windows.begin(2);
+        if (!io.arm(s.result_bytes())) {
             return false;
         }
     }
+    ++p.dma_transactions; // armed output
     timer job(p.enabled, p.job);
     std::atomic_thread_fence(std::memory_order_seq_cst);
     if (!io.write(control, 1)) {
@@ -241,8 +274,9 @@ static bool transaction(transport & io, shape s, const int8_t * x, const int8_t 
     uint32_t submitted[2] = {};
     bool complete[2] = {};
     while (clock::now() < deadline) {
-        bool received;
-        {
+        // No input can have completed before the first pair of launches.
+        bool received = false;
+        if (submitted[0]) {
             timer t(p.enabled, p.poll);
             if (!io.read(status, value) || (value & error)) {
                 return false;
@@ -252,6 +286,7 @@ static bool transaction(transport & io, shape s, const int8_t * x, const int8_t 
                 return false;
             }
             received = output == state::complete;
+            if (p.enabled && received && (windows.active & 4)) windows.finish(2);
             for (int ch = 0; ch < 2; ++ch) {
                 if (submitted[ch] && !complete[ch]) {
                     const state current = io.poll(ch);
@@ -259,6 +294,7 @@ static bool transaction(transport & io, shape s, const int8_t * x, const int8_t 
                         return false;
                     }
                     complete[ch] = current == state::complete;
+                    if (p.enabled && complete[ch]) windows.finish(ch);
                 }
             }
         }
@@ -274,15 +310,19 @@ static bool transaction(transport & io, shape s, const int8_t * x, const int8_t 
         for (int ch = 0; ch < 2; ++ch) {
             if (submitted[ch] < count && (!submitted[ch] || complete[ch])) {
                 timer t(p.enabled, p.submit);
+                const auto before = p.enabled ? clock::now() : clock::time_point{};
                 if (!io.submit(ch, inputs[ch] + submitted[ch]*sizes[ch], sizes[ch])) {
                     return false;
                 }
+                if (p.enabled && !(windows.active & (1u << ch))) windows.begin(ch,before);
+                ++p.dma_transactions;
                 ++submitted[ch];
                 complete[ch] = false;
                 progress = true;
             }
         }
         if (!progress) {
+            timer waiting(p.enabled,p.dma_yield);
             std::this_thread::yield();
         }
     }
@@ -302,6 +342,7 @@ bool runtime::run(shape s, const int8_t * x, const int8_t * w, uint8_t * y, stat
     } catch (...) {
         // Do not let transport exceptions bypass recovery.
     }
+    ++p.failed_jobs;
     healthy = false;
     try {
         healthy = io->reset_all() && io->idle();

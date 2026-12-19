@@ -102,7 +102,12 @@ size_t available() {
 static size_t source_bytes(const ggml_tensor & w, int64_t j, int nt) {
     return size_t(std::min<int64_t>(nt, w.ne[1] - j))*w.nb[1];
 }
+static size_t bucket(const ggml_tensor & w, int64_t j) {
+    return ((reinterpret_cast<uintptr_t>(w.data) >> 6) ^ (size_t(j)/block * 2654435761u)) % cache::buckets;
+}
 struct cache::entry {
+    entry * chain;
+    size_t slot;
     entry * next;
     const ggml_tensor * tensor;
     ggml_backend_buffer_t buffer;
@@ -127,6 +132,8 @@ void cache::trim(size_t budget) {
     while (head && profile.allocated > budget) {
         entry * old = head;
         head = old->next;
+        // Both lists use newest-first insertion, so the global head also heads its bucket.
+        index[old->slot] = old->chain;
         profile.allocated -= old->bytes;
         ++profile.evicted;
 #ifdef __linux__
@@ -147,7 +154,7 @@ panel * cache::find(const ggml_tensor & w, int64_t j, int nt, int kt) {
     }
     const size_t remaining = room();
     trim(std::min(limit, remaining > scratch ? remaining - scratch : 0));
-    for (entry * e = head; e; e = e->next) {
+    for (entry * e = index[bucket(w,j)]; e; e = e->chain) {
         if (e->tensor == &w && e->buffer == w.buffer && e->data == w.data && e->offset == w.view_offs &&
             e->type == w.type && e->index == j && e->nt == nt && e->kt == kt && e->variant == variant && e->version == 1 &&
             !std::memcmp(w.ne, e->ne, sizeof(e->ne)) && !std::memcmp(w.nb, e->nb, sizeof(e->nb)) &&
@@ -203,6 +210,9 @@ panel * cache::insert(const ggml_tensor & w, int64_t j, int nt, int kt) {
     e->packed.data = reinterpret_cast<int8_t *>(e + 1);
     if (persistent) std::memcpy(e->packed.data + size_t(nt)*kt, static_cast<const char *>(w.data) + j*w.nb[1],
                 source_bytes(w, j, nt));
+    e->slot = bucket(w,j);
+    e->chain = index[e->slot];
+    index[e->slot] = e;
     head = e;
     profile.allocated += bytes;
     profile.peak = std::max(profile.peak, profile.allocated);
