@@ -1,0 +1,9 @@
+*.o
+*.a
+/basic_gemm
+/benchmark
+/host_test*
+/logs/
+/site/
+/.venv-docs/
+/release/
