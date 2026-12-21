@@ -34,6 +34,8 @@ Bước ICC2: `init fp pwr place cts route finish signoff`. Cổng chặn ở `r
 Góc SRAM đủ, không cần làm abstract: NDM SRAM của lab (`saed32_sram_lp.ndm`) có timing thật 8 góc (ss 0,75/0,95 V, ff 0,95/1,16 V, mỗi mức ở 125 °C và −40 °C); 4 góc flow dùng đều nằm trong đó. Không có tt nên góc tt mặc định tắt. NDM trường có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/rpt/` xem tay.
 Nút chỉnh trong `config.sh`: `CORNERS` (mặc định 4 góc; `CORNERS="ss125 ffm40"` chạy nhanh hơn), `OPT_POWER=0` (tắt tối ưu công suất nếu chạy quá lâu), `V_TT` (mặc định `none`), `ANT_RULES`/`ANT_CELL`, `ECO_ROUNDS`, `NDR_WEIGHT=0` (tắt NDR nếu nghẽn), `CORE_UTIL`. Không có license DC Ultra thì `dc_syn` tự lùi về `compile -map_effort high`.
 
+Khảo sát server cho bản full chip (có vòng pad), chỉ đọc, vài phút: `bash tools/find_on_server.sh` → ra `find_report.txt` (tool, license, thư viện SAED32 và các góc, pad IO kèm kích thước và chân, file công nghệ, deck DRC/LVS).
+
 ## Cần sửa
 Chỉ `config.sh`. Đặt `SAED_REF` = thư mục gốc SAED32, nhận hai kiểu:
 - bộ lab ICC2 `ref/` (có `CLIBs/`, `DBs/`, `tech/`): đủ hết;
