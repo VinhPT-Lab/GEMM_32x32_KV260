@@ -34,6 +34,23 @@ export GDS_STD=${GDS_STD:-}
 export GDS_SRAM=${GDS_SRAM:-}
 export GDS_MAP=${GDS_MAP:-}
 
+# --- bản full chip có vòng pad (CHIP=1 ./run_icc2.sh): kết quả riêng trong runs_chip/, bản lõi trong runs/ giữ nguyên
+# pad wire-bond lấy từ EDK (thư mục lib/io_std có lef/ và db_nldm/). Trống: thử ~/PDK_SYNOPSYS rồi tìm trong $HOME
+export CHIP=${CHIP:-0}
+if [ "$CHIP" = 1 ]; then
+    [ -n "$EDK_IO" ] || EDK_IO=$(pick "$HOME" 'PDK_SYNOPSYS/*/*/SAED32_EDK/lib/io_std' '*/*/*/SAED32_EDK/lib/io_std')
+    if [ -z "$EDK_IO" ]; then
+        EDK_IO=$(find "$HOME" -maxdepth 9 -type f -name saed32_io_wb_all.lef -not -path "*/Trash/*" 2>/dev/null | head -1)
+        EDK_IO=${EDK_IO:+$(dirname "$(dirname "$EDK_IO")")}
+    fi
+    # thư viện pad chỉ có góc lõi 0,95 V (ss) / 1,16 V (ff): lõi chạy theo (bản lõi riêng dùng 0,75 / 0,95 V)
+    export V_SS=${V_SS:-0.95} V_FF=${V_FF:-1.16}
+fi
+export EDK_IO
+export PAD_LEF=${PAD_LEF:-$(pick "$EDK_IO/lef" saed32_io_wb_all.lef)}
+export PAD_DB=${PAD_DB:-$(for c in ss0p95v125c_2p25v ss0p95vn40c_2p25v ff1p16v125c_2p75v ff1p16vn40c_2p75v; do pick "$EDK_IO" "db_nldm/saed32io_wb_$c.db" "db_ccs/saed32io_wb_$c.db"; done | tr '\n' ' ')}
+export LM_SHELL=${LM_SHELL:-icc2_lm_shell}   # tạo NDM pad (bước padlib)
+
 # tổng hợp: dc (Design Compiler) hoặc fc (Fusion Compiler; dùng khi DC báo DCSH-1 "not enabled" như máy trường)
 export SYN=${SYN:-dc}
 # PnR: icc2_shell; không có license ICC2 thì PNR_SHELL=fc_shell (Fusion Compiler chạy được cùng script)

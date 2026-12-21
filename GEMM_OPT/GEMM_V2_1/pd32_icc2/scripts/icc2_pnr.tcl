@@ -15,7 +15,7 @@ proc first_ok {args} {
     puts "ERROR_STOP: không cách nào chạy được: [lindex $args 0]"; exit 2
 }
 proc snap {step} { global TOP; first_ok "save_block -as ${TOP}_$step -force" "save_block -as ${TOP}_$step"; puts "SNAPSHOT ${TOP}_$step" }
-proc hard_macros {} { return [get_cells -hier -quiet -filter "is_hard_macro==true"] }
+proc hard_macros {} { return [get_cells -hier -quiet -filter "is_hard_macro==true && ref_name=~SRAMLP*"] }   ;# chỉ SRAM, không tính pad
 # tổng các số khớp regexp trong file báo cáo; -1 nếu không dòng nào khớp (version khác in khác)
 proc num_in {file re} {
     if {![file exists $file]} { return -1 }
@@ -88,7 +88,7 @@ proc ok0 {n} { return [expr {$n <= 0}] }   ;# 0 = sạch, -1 = không đo đư�
 proc st_init {} {
     global LIB TOP RUN
     file delete -force $LIB
-    set refs [concat $::env(NDM_STD) $::env(NDM_SRAM)]
+    set refs [ref_libs]
     if {[env_or TECH_TF ""] ne ""} { create_lib $LIB -technology $::env(TECH_TF) -ref_libs $refs
     } else { create_lib $LIB -use_technology_lib [lindex $::env(NDM_STD) 0] -ref_libs $refs }
     read_verilog -top $TOP [file join $RUN out $TOP.v]
@@ -102,12 +102,12 @@ proc st_init {} {
     set_attribute [get_layers {M2 M4 M6 M8 MRDL}] routing_direction vertical
     set n [sizeof_collection [hard_macros]]
     if {$n != $::N_SRAM} { puts "ERROR_STOP: cần $::N_SRAM macro SRAM, link được $n (NDM_SRAM đúng chưa?)"; exit 2 }
+    if {$::CHIP} {
+        set np [sizeof_collection [get_cells -quiet -filter "ref_name=~*I1025_*"]]
+        if {$np != $::N_PAD} { puts "ERROR_STOP: cần $::N_PAD pad tín hiệu ở top, link được $np"; exit 2 }
+    }
 
-    create_net -power VDD; create_net -ground VSS
-    connect_pg_net -automatic
-    # VDDL của SRAM (LEF ghi USE SIGNAL ở cả 2 loại): nối thẳng VDD, chạy một nguồn
-    set vddl [get_pins -hier -quiet */VDDL]
-    if {[sizeof_collection $vddl]} { connect_pg_net -net VDD $vddl }
+    make_pg   ;# common.tcl: VDD/VSS (+ VDDIO/VSSIO khi CHIP), VDDL của SRAM nối VDD
     read_parasitic_tech -tlup $::env(TLU_MAX) -layermap $::env(TLU_MAP) -name Cmax
     read_parasitic_tech -tlup $::env(TLU_MIN) -layermap $::env(TLU_MAP) -name Cmin
     # tt dùng TLU+ nominal nếu có, không thì Cmax
@@ -119,7 +119,6 @@ proc st_init {} {
     if {![llength [role_scs setup]] || ![llength [role_scs hold]]} { puts "ERROR_STOP: CORNERS cần ít nhất 1 góc ss và 1 góc ff"; exit 2 }
     foreach c {remove_scenarios remove_modes remove_corners} { try_cmd [list $c -all] }
     create_mode func
-    set dflt {V_SS 0.75 V_FF 0.95 V_TT 0.85}
     foreach c [corners] {
         lassign $::CORNER_DEF($c) tlu t vv p role
         if {$tlu eq "Cnom"} { set tlu $tlu_tt }
@@ -129,8 +128,7 @@ proc st_init {} {
         set_parasitic_parameters -early_spec $tlu -late_spec $tlu
         set_temperature $t
         try_cmd [list set_process_number $p]
-        set_voltage [env_or $vv [dict get $dflt $vv]] -object_list [get_supply_nets VDD]
-        set_voltage 0.0 -object_list [get_supply_nets VSS]
+        set_volts $vv
     }
     gen_sdc [file join $RUN out icc2.sdc]   ;# SDC sạch tự sinh (có derate OCV 0,95/1,05 như bản 45nm)
     foreach sc [scenarios] { current_scenario $sc; source [file join $RUN out icc2.sdc] }
@@ -153,38 +151,172 @@ proc st_init {} {
     puts "INIT scenarios=[scenarios] power=$psc tt_rc=$tlu_tt"
 }
 
+# ---------------------------------------------------------------- vòng pad (CHIP=1)
+# Pad wire-bond SAED32: _NS 40x300 um (trên/dưới), _EW 300x40 (trái/phải), CORNER 300x300.
+# Mỗi cạnh 19 pad xếp sát nhau ở giữa cạnh: rail VDDIO/VSSIO/VDD/VSS trong pad nối liền qua các pad kề nhau.
+# Hướng pad đoán theo quy ước thường gặp (chân PADIO ra mép die); đặt xong đo lại vị trí chân, sai thì lật cả cạnh.
+set PAD_H 300.0; set PAD_W 40.0
+array set PAD_OR {bottom R0 top R180 left R0 right R180}
+proc bbox_of {o} { return [join [get_attribute $o bbox]] }   ;# {x0 y0 x1 y1}
+# đặt sao cho góc dưới trái của bbox (sau xoay) đúng {x y}, dù tool hiểu -coordinates là gốc cell hay góc bbox
+proc place_at {c x y o} {
+    set_cell_location -coordinates [list $x $y] -orientation $o -fixed $c
+    lassign [bbox_of $c] bx by
+    if {abs($bx-$x) + abs($by-$y) > 0.001} {
+        set_cell_location -coordinates [list [expr {2*$x-$bx}] [expr {2*$y-$by}]] -orientation $o -fixed $c
+    }
+}
+# pad của một mục trong PAD_SIDES: tên cổng -> pad nối cổng đó (phải đúng biến thể _NS/_EW của cạnh); pad nguồn -> tạo mới
+proc pad_of {side p} {
+    set sfx [expr {$side in {left right} ? "_EW" : "_NS"}]
+    if {$p in {VDD VSS IOVDD IOVSS}} {
+        set n pwr_${side}_$p
+        if {![sizeof_collection [get_cells -quiet $n]]} {
+            set lc [get_lib_cells -quiet */$p$sfx]
+            if {![sizeof_collection $lc]} { error "không có cell pad $p$sfx trong NDM pad" }
+            create_cell $n $lc
+        }
+        return $n
+    }
+    set c [get_cells -quiet -of_objects [get_nets -quiet $p] -filter "ref_name=~*I1025_*"]
+    if {[sizeof_collection $c] != 1} { error "cổng $p: cần đúng 1 pad, thấy [sizeof_collection $c]" }
+    set ref [get_attribute $c ref_name]
+    if {![string match *$sfx $ref]} { error "cổng $p ở cạnh $side cần cell *$sfx, RTL dùng $ref (sửa rtl/gemm_chip32.v cho khớp PAD_SIDES)" }
+    return [get_object_name $c]
+}
+proc place_side {side cells x0 y0 x1 y1} {
+    global PAD_H PAD_W PAD_OR
+    set len [expr {[llength $cells]*$PAD_W}]
+    set L [expr {$side in {bottom top} ? $x1-$x0 : $y1-$y0}]
+    set t [expr {round(($L-$len)/2.0*10)/10.0}]   ;# lưới 0,1 um: khớp filler nhỏ nhất FILLER01
+    foreach c $cells {
+        switch $side {
+            bottom { place_at $c [expr {$x0+$t}] $y0 $PAD_OR($side) }
+            top    { place_at $c [expr {$x0+$t}] [expr {$y1-$PAD_H}] $PAD_OR($side) }
+            left   { place_at $c $x0 [expr {$y0+$t}] $PAD_OR($side) }
+            right  { place_at $c [expr {$x1-$PAD_H}] [expr {$y0+$t}] $PAD_OR($side) }
+        }
+        set t [expr {$t+$PAD_W}]
+    }
+}
+# hướng đúng: chân vào lõi (DOUT/DIN) gần tâm die hơn chân PADIO
+proc pad_faces_core {c side cx cy} {
+    set core [get_pins -quiet $c/DOUT]; if {![sizeof_collection $core]} { set core [get_pins -quiet $c/DIN] }
+    set d {}
+    foreach pin [list $core [get_pins -quiet $c/PADIO]] {
+        lassign [bbox_of $pin] a b e f
+        lappend d [expr {$side in {bottom top} ? abs(($b+$f)/2.0-$cy) : abs(($a+$e)/2.0-$cx)}]
+    }
+    return [expr {[lindex $d 0] < [lindex $d 1]}]
+}
+# trả {ok lý_do}
+proc pad_ring {} {
+    global PAD_H PAD_W PAD_OR
+    set off [env_or PAD_OFFSET 340]   ;# pad 300 um + 40 um cho ring nguồn lõi và dây từ pad vào
+    initialize_floorplan -core_utilization [env_or CORE_UTIL 0.70] -side_ratio {1 1} -core_offset [list $off]
+    lassign [join [get_attribute [current_block] boundary_bbox]] x0 y0 x1 y1
+    set cx [expr {($x0+$x1)/2.0}]; set cy [expr {($y0+$y1)/2.0}]
+    set need [expr {2*$PAD_H + [llength [dict get $::PAD_SIDES left]]*$PAD_W}]
+    if {min($x1-$x0, $y1-$y0) < $need} { return [list 0 "die [expr {$x1-$x0}]x[expr {$y1-$y0}] nhỏ hơn $need um cần cho 19 pad + 2 góc mỗi cạnh: tăng PAD_OFFSET"] }
+    set bad {}
+    foreach side {bottom right top left} {
+        set cells {}; foreach p [dict get $::PAD_SIDES $side] { lappend cells [pad_of $side $p] }
+        place_side $side $cells $x0 $y0 $x1 $y1
+        set sig [lindex [lsearch -all -inline -not -regexp $cells {^pwr_}] 0]
+        if {![pad_faces_core $sig $side $cx $cy]} {
+            set PAD_OR($side) [expr {$PAD_OR($side) eq "R0" ? "R180" : "R0"}]
+            puts "PAD cạnh $side: chân PADIO quay vào lõi, lật sang $PAD_OR($side)"
+            place_side $side $cells $x0 $y0 $x1 $y1
+            if {![pad_faces_core $sig $side $cx $cy]} { lappend bad $side }
+        }
+    }
+    set k 0
+    foreach {x y o} [list $x0 $y0 R0  [expr {$x1-$PAD_H}] $y0 R90  [expr {$x1-$PAD_H}] [expr {$y1-$PAD_H}] R180  $x0 [expr {$y1-$PAD_H}] R270] {
+        set n corner_[incr k]
+        create_cell $n [get_lib_cells */CORNER]
+        place_at $n $x $y $o
+    }
+    # filler nối rail vòng pad tới góc; tool không nhận lệnh thì vòng pad vẫn liền trong từng cạnh (19 pad sát nhau)
+    try_cmd {create_io_filler_cells -reference_cells {FILLER50 FILLER40 FILLER35 FILLER20 FILLER15 FILLER10 FILLER5 FILLER1 FILLER01}}
+    set all [get_cells -quiet -filter "ref_name=~*I1025_* || ref_name=~CORNER || name=~pwr_*"]
+    set nfix [sizeof_collection [filter_collection $all "physical_status==fixed"]]
+    try_cmd {redirect [file join $::R fp_pads.rpt] {report_cells -physical $all}}
+    puts "PAD die=[expr {$x1-$x0}]x[expr {$y1-$y0}] um, pad+góc khoá: $nfix/[expr {$::N_PAD+20}], cạnh sai hướng: [expr {[llength $bad] ? $bad : "không"}]"
+    return [list [expr {$nfix == $::N_PAD+20 && ![llength $bad]}] "pad+góc khoá $nfix/[expr {$::N_PAD+20}], sai hướng: [expr {[llength $bad] ? $bad : "không"}]"]
+}
+
 # ---------------------------------------------------------------- floorplan
 proc st_fp {} {
-    initialize_floorplan -core_utilization [env_or CORE_UTIL 0.70] -side_ratio {1 1} -core_offset {12}
+    if {$::CHIP} { set pads [pad_ring] } else {
+        initialize_floorplan -core_utilization [env_or CORE_UTIL 0.70] -side_ratio {1 1} -core_offset {12}
+    }
     set m [hard_macros]
-    create_keepout_margin -type hard -outer {2 2 2 2} $m
+    # ring nguồn M5/M6 quanh mỗi SRAM chiếm ~2,4 um ra ngoài: keepout 3 um để ring hai SRAM kề nhau không chạm
+    set ko [env_or SRAM_KEEPOUT 3]
+    create_keepout_margin -type hard -outer [list $ko $ko $ko $ko] $m
     try_cmd {set_app_options -name plan.macro.grouping_by_hierarchy -value true}
     create_placement -floorplan -effort high
     set_attribute $m physical_status fixed
-    place_pins -self
+    if {!$::CHIP} { place_pins -self }   ;# CHIP: cổng chip nằm trên pad, không cần chân block
     set fixed [sizeof_collection [filter_collection $m "physical_status==fixed"]]
     report_utilization > [file join $::R fp_util.rpt]
-    gate fp [expr {$fixed == $::N_SRAM}] "macro đặt + khoá: $fixed/$::N_SRAM"
+    if {$::CHIP} { gate fp [expr {$fixed == $::N_SRAM && [lindex $pads 0]}] "macro đặt + khoá: $fixed/$::N_SRAM, [lindex $pads 1]"
+    } else { gate fp [expr {$fixed == $::N_SRAM}] "macro đặt + khoá: $fixed/$::N_SRAM" }
 }
 
 # ---------------------------------------------------------------- nguồn
+# Cấu trúc theo pns.tcl của lab ICC2_BLI (cùng SAED32 + SRAMLP): lưới M7/M8, dải M2 nối rail M1 lên M7,
+# ring M5/M6 riêng quanh từng SRAM (chân nguồn SRAM là ô 0,3 um trên M5: chồng via từ M8/M9 xuống là lỗi DRC PGR-599),
+# chân SRAM nối vào ring bằng scattered_pin M5/M4, rail M1 không đi qua SRAM.
 proc st_pwr {} {
-    try_cmd {remove_pg_strategies -all}; try_cmd {remove_pg_patterns -all}
+    try_cmd {remove_pg_strategies -all}; try_cmd {remove_pg_patterns -all}; try_cmd {remove_pg_via_master_rules -all}
+    set m [hard_macros]
+    set mk [list macros_with_keepout: [get_object_name $m]]
+    # ring lõi M9/M8: lưới M7/M8 dừng ở đây
     create_pg_ring_pattern ring_pat -horizontal_layer M9 -vertical_layer M8 \
         -horizontal_width 3 -vertical_width 3 -horizontal_spacing 1 -vertical_spacing 1
-    set_pg_strategy ring_st -core -pattern {{name: ring_pat}{nets: {VDD VSS}}{offset: {1 1}}}
+    set_pg_strategy ring_st -core -pattern {{pattern: ring_pat}{nets: {VDD VSS}}{offset: {1 1}}}
+    compile_pg -strategies ring_st
+    # lưới chính M7 ngang / M8 dọc (độ rộng, bước như lab)
     create_pg_mesh_pattern mesh_pat -layers {
-        {{vertical_layer: M8}{width: 1.2}{spacing: interleaving}{pitch: 30}{offset: 10}}
-        {{horizontal_layer: M9}{width: 1.2}{spacing: interleaving}{pitch: 30}{offset: 10}}}
-    set_pg_strategy mesh_st -core -pattern {{name: mesh_pat}{nets: {VDD VSS}}} -extension {{stop: outermost_ring}}
-    create_pg_macro_conn_pattern macro_pat -pin_conn_type scattered_pin -nets {VDD VSS}
-    set_pg_strategy macro_st -macros [hard_macros] -pattern {{name: macro_pat}{nets: {VDD VSS}}}
+        {{horizontal_layer: M7}{width: 1.104}{spacing: interleaving}{pitch: 13.376}{offset: 0.856}{trim: true}}
+        {{vertical_layer: M8}{width: 4.64}{spacing: interleaving}{pitch: 19.456}{offset: 6.08}{trim: true}}} \
+        -via_rule {{intersection: adjacent}{via_master: default}}
+    # CHIP: lưới kéo tới vòng pad để chạm chân VDD/VSS của pad nguồn; tool không nhận thì dừng ở ring lõi (cổng chặn bắt)
+    if {!$::CHIP || ![try_cmd {set_pg_strategy mesh_st -core -pattern {{pattern: mesh_pat}{nets: {VDD VSS}}} -extension {{stop: pad_ring}}}]} {
+        set_pg_strategy mesh_st -core -pattern {{pattern: mesh_pat}{nets: {VDD VSS}}} -extension {{stop: outermost_ring}}
+    }
+    # dải M2 dọc (1 rộng + 2 hẹp mỗi bước) để rail M1 có chỗ lên M7, không đi qua SRAM
+    create_pg_mesh_pattern m2_pat -layers {
+        {{vertical_layer: M2}{track_alignment: track}{width: 0.44 0.192 0.192}{spacing: 2.724 3.456}{pitch: 9.728}{offset: 1.216}{trim: true}}}
+    set_pg_strategy m2_st -core -pattern {{pattern: m2_pat}{nets: {VDD VSS}}} -blockage $mk
+    set_pg_strategy_via_rule via_m2_m7 -via_rule {
+        {{{strategies: {m2_st}}{layers: {M2}}} {{strategies: {mesh_st}}{layers: {M7}}} {via_master: {default}}}}
+    compile_pg -strategies {mesh_st m2_st} -via_rule via_m2_m7
+    # ring M5/M6 quanh từng SRAM, nối xuống từ lưới đã có
+    create_pg_ring_pattern sram_ring -horizontal_layer M5 -horizontal_width {1} -vertical_layer M6 -vertical_width {1} -corner_bridge false
+    set_pg_strategy sram_ring_st -macros $m -pattern {{pattern: sram_ring}{nets: {VSS VDD}}{offset: {0.3 0.3}}}
+    set_pg_strategy_via_rule via_ring -via_rule {
+        {{{strategies: {sram_ring_st}}{layers: {M5}}}{existing: {strap}}{via_master: {default}}}
+        {{{strategies: {sram_ring_st}}{layers: {M6}}}{existing: {strap}}{via_master: {default}}}}
+    compile_pg -strategies sram_ring_st -via_rule via_ring
+    # chân nguồn SRAM (M5) vào ring
+    create_pg_macro_conn_pattern sram_pin -pin_conn_type scattered_pin -layers {M5 M4}
+    set_pg_strategy macro_st -macros $m -pattern {{pattern: sram_pin}{nets: {VSS VDD}}}
+    compile_pg -strategies macro_st
+    # rail M1 cell chuẩn: không đi qua SRAM + keepout (đè lên M1/CO trong SRAM là hàng triệu lỗi DRC), via chỉ lên M2
     create_pg_std_cell_conn_pattern rail_pat -layers {M1}
-    set_pg_strategy rail_st -core -pattern {{name: rail_pat}{nets: {VDD VSS}}}
-    foreach s {ring_st mesh_st macro_st rail_st} { compile_pg -strategies $s }
-    redirect [file join $::R pwr_connectivity.rpt] {check_pg_connectivity}
+    set_pg_strategy rail_st -core -pattern {{pattern: rail_pat}{nets: {VDD VSS}}} -blockage $mk \
+        -extension {{stop: outermost_ring}{direction: L B R T}}
+    set_pg_strategy_via_rule via_rail -via_rule {{intersection: adjacent}{via_master: default}}
+    compile_pg -strategies rail_st -via_rule via_rail
+    # chỉ chặn trên VDD/VSS lõi; VDDIO/VSSIO nối qua rail các pad kề nhau, chỉ báo cáo
+    redirect [file join $::R pwr_connectivity.rpt] {check_pg_connectivity -nets {VDD VSS}}
+    if {$::CHIP} { try_cmd {redirect [file join $::R pwr_connectivity_io.rpt] {check_pg_connectivity -nets {VDDIO VSSIO}}} }
     redirect [file join $::R pwr_drc.rpt] {check_pg_drc}
-    set fl [num_in [file join $::R pwr_connectivity.rpt] {[Ff]loating[^:\n]*:\s*(\d+)}]
+    # chỉ SRAM và pad: cell chuẩn chưa đặt (bước place mới chạm rail) nên luôn "floating" ở đây; dây treo chỉ báo cáo
+    set fl [num_in [file join $::R pwr_connectivity.rpt] {floating (?:hard macros|I/O pads):\s*(\d+)}]
+    puts "PWR dây treo=[num_in [file join $::R pwr_connectivity.rpt] {floating wires:\s*(\d+)}]"
     set dr [num_in [file join $::R pwr_drc.rpt] {[Tt]otal[^:\n]*:\s*(\d+)}]
     puts "PWR floating=$fl drc=$dr (-1 = không đọc được số, xem rpt/pwr_*.rpt)"
     gate pwr [expr {$fl <= 0 && $dr <= 0}] "nguồn: floating=$fl, DRC=$dr"
@@ -292,7 +424,7 @@ proc fill_all {} {
     set dcap [get_lib_cells -quiet */DCAP*]
     if {[sizeof_collection $dcap]} { try_cmd {create_stdcell_fillers -lib_cells [by_size $dcap]} } else { puts "WARNING: không có DCAP" }
     create_stdcell_fillers -lib_cells [by_size [get_lib_cells */SHFILL*]]
-    connect_pg_net -automatic
+    pg_connect
     try_cmd {remove_stdcell_fillers_with_violation}
 }
 proc unfill_all {} { try_cmd {remove_cells [get_cells -hier -quiet -filter "ref_name=~SHFILL* || ref_name=~DCAP*"]} }
@@ -322,7 +454,8 @@ proc st_signoff {} {
     redirect [file join $::R signoff_lvs.rpt] {check_lvs -max_errors 2000}
     # chỉ đếm dòng lỗi (short/open/floating); dòng "Total number of input nets" là số đếm, không phải lỗi
     set lvs [num_in [file join $::R signoff_lvs.rpt] {Total number of [^:\n]*(?:short|open|floating)[^:\n]*:\s*(\d+)}]
-    redirect [file join $::R signoff_pg.rpt] {check_pg_connectivity}
+    redirect [file join $::R signoff_pg.rpt] {check_pg_connectivity -nets {VDD VSS}}
+    if {$::CHIP} { try_cmd {redirect [file join $::R signoff_pg_io.rpt] {check_pg_connectivity -nets {VDDIO VSSIO}}} }
     set fl [num_in [file join $::R signoff_pg.rpt] {[Ff]loating[^:\n]*:\s*(\d+)}]
     foreach sc [scenarios] {
         report_timing -scenarios $sc -delay_type max -max_paths 20 > [file join $::R signoff_setup_$sc.rpt]
@@ -353,7 +486,7 @@ proc st_signoff {} {
     set die [expr {([lindex $hi 0]-[lindex $lo 0]) * ([lindex $hi 1]-[lindex $lo 1]) / 1e6}]
     set ndc 0; catch {set ndc [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~DCAP*"]]}
     set f [open [file join $RUN summary.txt] w]
-    puts $f "die_mm2=[format %.4f $die] clk_ns=$::PERIOD sram=$::N_SRAM"
+    puts $f "die_mm2=[format %.4f $die] clk_ns=$::PERIOD sram=$::N_SRAM[expr {$::CHIP ? " pad=$::N_PAD+16 nguồn+4 góc" : ""}]"
     puts $f "[timing_str]"
     puts $f "drc=$d antenna=$a drv=$v lvs=$lvs pg_floating=$fl decap_cells=$ndc   (-1 = không đọc được số, xem rpt/signoff_*.rpt)"
     puts $f "cells=[sizeof_collection [get_cells -hier -filter is_hard_macro==false]] (xem rpt/signoff_*.rpt)"

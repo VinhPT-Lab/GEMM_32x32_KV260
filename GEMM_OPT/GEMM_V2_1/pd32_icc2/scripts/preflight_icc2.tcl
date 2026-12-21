@@ -4,7 +4,7 @@ source [file join [file dirname [info script]] common.tcl]
 set must {create_lib read_verilog link_block read_parasitic_tech create_mode create_corner create_scenario
           set_scenario_status initialize_floorplan create_keepout_margin create_placement create_pg_ring_pattern
           create_pg_mesh_pattern create_pg_macro_conn_pattern create_pg_std_cell_conn_pattern set_pg_strategy
-          compile_pg check_pg_connectivity place_opt clock_opt route_auto route_opt check_routes
+          set_pg_strategy_via_rule compile_pg check_pg_connectivity place_opt clock_opt route_auto route_opt check_routes
           create_stdcell_fillers check_lvs write_verilog write_sdc save_block open_block open_lib get_timing_paths}
 set nice {create_routing_rule set_routing_rule report_constraints write_sdf write_def write_parasitics write_gds
           route_detail update_timing report_pvt remove_stdcell_fillers_with_violation check_legality report_clock_qor}

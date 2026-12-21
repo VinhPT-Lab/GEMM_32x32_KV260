@@ -1,6 +1,7 @@
 #!/bin/bash
 # run_icc2.sh - lõi GEMM32 V2.1 trên SAED32 (32nm): DC -> ICC2 tới signoff.
-#   ./run_icc2.sh                 chạy hết: check preflight syn pnr report
+#   ./run_icc2.sh                 chạy hết: check preflight padlib syn pnr report
+#   CHIP=1 SYN=fc ./run_icc2.sh   bản full chip có vòng pad: top gemm_chip, kết quả trong runs_chip/
 #   ./run_icc2.sh check           chỉ kiểm môi trường (tool, license, file SAED32), vài giây
 #   ./run_icc2.sh preflight       mở thử DC + ICC2: license, lệnh, NDM, TLU+ (vài phút)
 #   FROM=cts ./run_icc2.sh pnr    chạy lại ICC2 từ bước cts (mở snapshot của place)
@@ -9,7 +10,8 @@
 set -e
 ROOT=$(cd "$(dirname "$0")" && pwd)
 source "$ROOT/config.sh"
-R=$ROOT/runs
+R=$ROOT/runs; TOP=gemm_io
+[ "$CHIP" = 1 ] && { R=$ROOT/runs_chip; TOP=gemm_chip; }
 mkdir -p "$R/log"
 die() { echo "!! $*"; exit 1; }
 # log cũ chuyển vào log/old/<giờ>/ để grep chỉ thấy lần chạy này
@@ -33,19 +35,28 @@ st_preflight() {
     try_tool preflight_icc2 "$PNR_SHELL" preflight_icc2.tcl PREFLIGHT_OK
 }
 
+# CHIP=1: NDM pad từ LEF + .db của EDK (vài phút); bản lõi bỏ qua bước này
+st_padlib() {
+    [ "$CHIP" = 1 ] || { echo "CHIP=0: bỏ qua"; return 0; }
+    fresh "$R/log/padlib.log"
+    (cd "$R" && $LM_SHELL -f "$ROOT/scripts/pad_lib.tcl" < /dev/null > "$R/log/padlib.log" 2>&1) || true
+    grep -h "ERROR_STOP\|PADLIB_OK\|^Error\|Fatal" "$R/log/padlib.log" | head -20 || true
+    grep -q "PADLIB_OK" "$R/log/padlib.log" || die "$LM_SHELL không tạo được NDM pad: xem $R/log/padlib.log"
+}
+
 st_syn() {
-    rm -f "$R/out/gemm_io.v" "$R/out/gemm_io.sdc"; fresh "$R/log/$SYN.log"
+    rm -f "$R/out/$TOP.v" "$R/out/$TOP.sdc"; fresh "$R/log/$SYN.log"
     local sh=dc_shell; [ "$SYN" = fc ] && sh=fc_shell
     (cd "$R" && $sh -f "$ROOT/scripts/${SYN}_syn.tcl" < /dev/null > "$R/log/$SYN.log" 2>&1) || true
     grep -h "ERROR_STOP\|^macros:\|SYN WNS\|^Error\|Fatal" "$R/log/$SYN.log" | head -20 || true
-    grep -q "DC DONE\|FC DONE" "$R/log/$SYN.log" && [ -s "$R/out/gemm_io.v" ] || die "$sh dừng giữa chừng: xem $R/log/$SYN.log"
+    grep -q "DC DONE\|FC DONE" "$R/log/$SYN.log" && [ -s "$R/out/$TOP.v" ] || die "$sh dừng giữa chừng: xem $R/log/$SYN.log"
 }
 
 st_pnr() {
-    [ -s "$R/out/gemm_io.v" ] || die "chưa có netlist: chạy bước syn trước"
+    [ -s "$R/out/$TOP.v" ] || die "chưa có netlist $TOP.v: chạy bước syn trước"
     local rc=0; fresh "$R/log/icc2.log"
     (cd "$R" && $PNR_SHELL -f "$ROOT/scripts/icc2_pnr.tcl" < /dev/null > "$R/log/icc2.log" 2>&1) || rc=$?
-    grep -h "^GATE\|ERROR_STOP\|^SNAPSHOT\|^ROUTE\|^SUMMARY\|^INIT\|^NDR\|^Error" "$R/log/icc2.log" | tail -30 || true
+    grep -h "^GATE\|ERROR_STOP\|^SNAPSHOT\|^ROUTE\|^SUMMARY\|^INIT\|^NDR\|^PAD\|^Error" "$R/log/icc2.log" | tail -30 || true
     [ $rc -eq 0 ] || die "ICC2 dừng (mã $rc): xem dòng GATE/ERROR_STOP ở trên, $R/gate/ và $R/log/icc2.log"
     grep -q "ICC2 DONE" "$R/log/icc2.log" || die "ICC2 dừng giữa chừng: xem $R/log/icc2.log"
 }
@@ -58,9 +69,9 @@ st_report() {
     echo "==== $(grep -c WARNING_TRY "$R/log/warnings_try.txt" || true) lệnh lệch version (đã bỏ qua): $R/log/warnings_try.txt"
 }
 
-STAGES=${*:-check preflight syn pnr report}
+STAGES=${*:-check preflight padlib syn pnr report}
 for s in $STAGES; do
-    type "st_$s" >/dev/null 2>&1 || die "không có bước '$s' (check preflight syn pnr report)"
+    type "st_$s" >/dev/null 2>&1 || die "không có bước '$s' (check preflight padlib syn pnr report)"
     echo; echo "######## $s  $(date '+%F %T')"
     "st_$s"
 done

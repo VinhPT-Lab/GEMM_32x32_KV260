@@ -38,6 +38,19 @@ Máy không bật được DC (`Fatal: Design Compiler is not enabled. (DCSH-1)`
 
 Khảo sát server cho bản full chip (có vòng pad), chỉ đọc, vài phút: `bash tools/find_on_server.sh` → ra `find_report.txt` (tool, license, thư viện SAED32 và các góc, pad IO kèm kích thước và chân, file công nghệ, deck DRC/LVS).
 
+## Bản full chip có vòng pad (`CHIP=1`)
+`CHIP=1 SYN=fc PNR_SHELL=fc_shell ./run_icc2.sh`: top `gemm_chip` (`rtl/gemm_chip32.v`) bọc `gemm_io` bằng pad wire-bond SAED32 của EDK (`lib/io_std`). Kết quả riêng trong `runs_chip/`, bản lõi trong `runs/` giữ nguyên.
+
+| Phần | Cách làm |
+|---|---|
+| NDM pad | bước `padlib`: `icc2_lm_shell` đọc `saed32_io_wb_all.lef` + 4 `.db` (`ss0p95v`/`ff1p16v` × 125/−40 °C) → `runs_chip/lib/saed32_io_wb.ndm` |
+| Pad | 39 vào `I1025_*`, 21 ra `D8I1025_*` (8 mA), mỗi cạnh thêm `VDD`/`VSS` (lõi) và `IOVDD`/`IOVSS`; 19 pad/cạnh xếp sát nhau ở giữa, 4 `CORNER`, filler `FILLER*` nếu tool nhận |
+| Điện áp | lõi 0,95 V (ss) / 1,16 V (ff) vì thư viện pad chỉ có các góc này; VDDIO 2,25 / 2,75 V |
+| Floorplan | lõi cách mép die `PAD_OFFSET=340` µm (pad 300 + 40 cho ring nguồn); hướng pad kiểm bằng vị trí chân PADIO so với chân vào lõi, sai thì lật cả cạnh, vẫn sai thì cổng chặn `fp` dừng |
+| Nguồn | lưới VDD/VSS kéo tới vòng pad (`stop: pad_ring`); cổng chặn chỉ trên VDD/VSS, VDDIO/VSSIO báo cáo riêng (`rpt/*_io.rpt`) |
+
+Thứ tự pad từng cạnh ở `PAD_SIDES` (`scripts/common.tcl`); đổi cạnh của một cổng thì sửa cả biến thể `_EW`/`_NS` trong `rtl/gemm_chip32.v` (ICC2 báo lỗi nếu lệch). `EDK_IO` trống thì tự tìm `~/PDK_SYNOPSYS/*/*/SAED32_EDK/lib/io_std`. Chưa có: GDS của pad, bond pad/bump.
+
 ## Cần sửa
 Chỉ `config.sh`. Đặt `SAED_REF` = thư mục gốc SAED32, nhận hai kiểu:
 - bộ lab ICC2 `ref/` (có `CLIBs/`, `DBs/`, `tech/`): đủ hết;

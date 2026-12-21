@@ -21,7 +21,7 @@ else
     ok "license = $L"
     for s in ${L//:/ }; do case $s in *@*)
         h=${s#*@}; p=${s%@*}
-        timeout 5 bash -c "</dev/tcp/$h/$p" 2>/dev/null && ok "kết nối được $s" || fail "không kết nối được license server $s (mạng/VPN?)";;
+        timeout 5 bash -c "</dev/tcp/$h/$p" 2>/dev/null && ok "kết nối được $s" || warn "không kết nối được license server $s: preflight sẽ thử mở tool thật";;
     esac; done
 fi
 
@@ -43,9 +43,18 @@ for v in ECO_ROUNDS NDR_WEIGHT OPT_POWER; do echo "${!v}" | grep -qE "^[0-9]+$" 
 if [ -n "$GDS_STD$GDS_SRAM$GDS_MAP" ]; then for f in $GDS_STD; do need GDS_STD "$f"; done; for f in $GDS_SRAM; do need GDS_SRAM "$f"; done; need GDS_MAP "$GDS_MAP"
     [ -n "$GDS_STD" ] && [ -n "$GDS_SRAM" ] || fail "GDS_STD và GDS_SRAM phải có cả hai"
 else warn "GDS_* trống: không xuất GDS"; fi
+if [ "$CHIP" = 1 ]; then
+    echo "== 3b. Vòng pad (CHIP=1, EDK_IO=$EDK_IO)"
+    [ "$SYN" = fc ] && ok "SYN=fc" || fail "CHIP=1 chỉ chạy với SYN=fc (dc_syn chưa có vòng pad)"
+    need PAD_LEF "$PAD_LEF"
+    [ "$(echo $PAD_DB | wc -w)" -eq 4 ] && for f in $PAD_DB; do need PAD_DB "$f"; done || fail "PAD_DB cần 4 file saed32io_wb_{ss0p95v,ff1p16v}{125c,n40c}*.db trong \$EDK_IO/db_nldm, thấy: '$PAD_DB'"
+    [ -n "$TECH_TF" ] || fail "CHIP=1 cần TECH_TF (tạo NDM pad)"
+    p=$(command -v $LM_SHELL) && ok "$LM_SHELL: $p" || fail "không có '$LM_SHELL' trong PATH (cùng thư mục bin với icc2_shell)"
+    ok "lõi V_SS=$V_SS V_FF=$V_FF, VDDIO 2,25/2,75 V"
+fi
 
 echo "== 4. Mã nguồn"
-for f in "$ROOT/rtl/gemm_ram_saed32.v" "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$ROOT/../pd45_chip/rtl/gemm_io.v" "$ROOT/../pd45_chip/rtl/PE.v"; do
+for f in "$ROOT/rtl/gemm_ram_saed32.v" $([ "$CHIP" = 1 ] && echo "$ROOT/rtl/gemm_chip32.v") "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$ROOT/../pd45_chip/rtl/gemm_io.v" "$ROOT/../pd45_chip/rtl/PE.v"; do
     [ -s "$f" ] && ok "có $(basename "$f")" || fail "thiếu $f (cần pd32_icc2/ và pd45_chip/ cạnh nhau)"
 done
 crlf=$(find "$ROOT" -path '*/runs' -prune -o -type f \( -name '*.sh' -o -name '*.tcl' \) \

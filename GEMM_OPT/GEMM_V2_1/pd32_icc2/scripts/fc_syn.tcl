@@ -6,12 +6,13 @@ banner "FC syn  period=$PERIOD ns"
 set_host_options -max_cores $CORES
 set LIB [file join $RUN fc_syn.nlib]
 file delete -force $LIB
-set refs [concat $::env(NDM_STD) $::env(NDM_SRAM)]
+set refs [ref_libs]
 if {[env_or TECH_TF ""] ne ""} { create_lib $LIB -technology $::env(TECH_TF) -ref_libs $refs
 } else { create_lib $LIB -use_technology_lib [lindex $::env(NDM_STD) 0] -ref_libs $refs }
 
 # RTL giống dc_syn.tcl: gemm_chip.v (pad 45nm) không dùng; PE dùng bản nhân thường (MAC_MODEL)
 set rtl [list [file join $ROOT rtl gemm_ram_saed32.v]]
+if {$CHIP} { lappend rtl [file join $ROOT rtl gemm_chip32.v] }   ;# vòng pad SAED32, top gemm_chip
 foreach f [lsort [glob [file join $RTL45 *.v] [file join $RTL45 *.sv]]] {
     if {[file tail $f] ne "gemm_chip.v"} { lappend rtl $f }
 }
@@ -22,10 +23,14 @@ foreach {what cmd} [list analyze [list analyze -format sverilog -define MAC_MODE
 set n [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~SRAMLP*"]]
 puts "macros: sram=$n"
 if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAMLP*, có $n (NDM_SRAM đúng chưa?)"; exit 2 }
+if {$CHIP} {
+    set np [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~*I1025_*"]]
+    puts "macros: pad=$np"
+    if {$np != $N_PAD} { puts "ERROR_STOP: cần $N_PAD pad tín hiệu *I1025_*, có $np (đã chạy bước padlib chưa?)"; exit 2 }
+}
 
 # một góc setup ss 125 °C khi tổng hợp, như DC đọc .db ss0p75v125c; ICC2 mở đủ 4 góc sau
-create_net -power VDD; create_net -ground VSS
-connect_pg_net -automatic
+make_pg
 read_parasitic_tech -tlup $::env(TLU_MAX) -layermap $::env(TLU_MAP) -name Cmax
 create_mode func; create_corner ss125
 create_scenario -name func_ss125 -mode func -corner ss125
@@ -33,8 +38,7 @@ current_scenario func_ss125
 set_parasitic_parameters -early_spec Cmax -late_spec Cmax
 set_temperature 125
 try_cmd {set_process_number 0.99}
-set_voltage [env_or V_SS 0.75] -object_list [get_supply_nets VDD]
-set_voltage 0.0 -object_list [get_supply_nets VSS]
+set_volts V_SS
 gen_sdc [file join $RUN out input.sdc]
 source [file join $RUN out input.sdc]
 
