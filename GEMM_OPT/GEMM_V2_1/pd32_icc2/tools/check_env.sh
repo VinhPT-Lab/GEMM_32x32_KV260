@@ -1,0 +1,63 @@
+#!/bin/bash
+# check_env.sh - chỉ đọc, vài giây: server đủ đồ để chạy run_icc2.sh chưa?
+#   FAIL = chắc chắn hỏng: sửa config.sh rồi chạy lại.  WARN = chạy được nhưng thiếu một phần.
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/config.sh"
+nf=0; nw=0
+ok()   { printf "  OK    %s\n" "$*"; }
+warn() { printf "  WARN  %s\n" "$*"; nw=$((nw+1)); }
+fail() { printf "  FAIL  %s\n" "$*"; nf=$((nf+1)); }
+need() { [ -n "$2" ] && [ -e "$2" ] && ok "$1 = $2" || fail "$1 = '$2' không có: đặt trong config.sh"; }
+
+echo "== 1. Tool Synopsys"
+for t in dc_shell icc2_shell; do p=$(command -v $t) && ok "$t: $p" || fail "không có '$t' trong PATH"; done
+[ "${BASH_VERSINFO[0]}" -ge 4 ] && ok "bash $BASH_VERSION" || fail "bash < 4"
+
+echo "== 2. License"
+L=${SNPSLMD_LICENSE_FILE:-$LM_LICENSE_FILE}
+if [ -z "$L" ]; then warn "SNPSLMD_LICENSE_FILE / LM_LICENSE_FILE trống (có thể trường đặt chỗ khác)"
+else
+    ok "license = $L"
+    for s in ${L//:/ }; do case $s in *@*)
+        h=${s#*@}; p=${s%@*}
+        timeout 5 bash -c "</dev/tcp/$h/$p" 2>/dev/null && ok "kết nối được $s" || fail "không kết nối được license server $s (mạng/VPN?)";;
+    esac; done
+fi
+
+echo "== 3. Thư viện SAED32 (SAED_REF=$SAED_REF)"
+[ -d "$SAED_REF" ] && ok "SAED_REF có" || fail "không thấy SAED_REF: tìm bằng  find / -type d -name saed32_rvt.ndm 2>/dev/null  rồi đặt SAED_REF= thư mục chứa CLIBs/"
+for f in $NDM_STD; do need NDM_STD "$f"; done
+need NDM_SRAM "$NDM_SRAM"
+for f in $DB_SS; do need DB_SS "$f"; done
+[ "$(echo $DB_SS | wc -w)" -ge 1 ] || fail "DB_SS trống: cần saed32rvt_ss0p75v125c.db (repo GitHub Anilesh-Benjamin/saed32nm_edk)"
+if [ -n "$DB_SRAM" ]; then need DB_SRAM "$DB_SRAM"; else warn "DB_SRAM trống: DC coi SRAM là hộp đen (rtl/sram_bbox.v), ICC2 vẫn có timing SRAM từ NDM"; fi
+if [ -n "$TECH_TF" ]; then need TECH_TF "$TECH_TF"; else warn "TECH_TF trống: dùng tech nhúng trong NDM (create_lib -use_technology_lib)"; fi
+need TLU_MAX "$TLU_MAX"; need TLU_MIN "$TLU_MIN"; need TLU_MAP "$TLU_MAP"
+if [ -n "$TLU_NOM" ]; then need TLU_NOM "$TLU_NOM"; else warn "TLU_NOM trống: góc tt dùng TLU+ Cmax"; fi
+if [ -n "$ANT_RULES" ]; then need ANT_RULES "$ANT_RULES"; else warn "ANT_RULES trống: không kiểm antenna (tìm: find \$SAED_REF -iname \"*ant*.tcl\")"; fi
+case $V_TT in none) ok "V_TT=none: không thêm góc tt (NDM SRAM của lab không có tt)";; *) echo "$V_TT" | grep -qE "^[0-9.]+$" && ok "góc tt $V_TT V" || fail "V_TT phải là số hoặc none";; esac
+for c in $CORNERS; do case $c in ss125|ssm40|ffm40|ff125|tt) ;; *) fail "CORNERS có góc lạ: $c (chỉ ss125 ssm40 ffm40 ff125 tt)";; esac; done
+echo " $CORNERS " | grep -q " ss" && echo " $CORNERS " | grep -q " ff" && ok "CORNERS=$CORNERS" || fail "CORNERS cần ít nhất 1 góc ss và 1 góc ff"
+for v in ECO_ROUNDS NDR_WEIGHT OPT_POWER; do echo "${!v}" | grep -qE "^[0-9]+$" && ok "$v=${!v}" || fail "$v phải là số nguyên"; done
+if [ -n "$GDS_STD$GDS_SRAM$GDS_MAP" ]; then need GDS_STD "$GDS_STD"; need GDS_SRAM "$GDS_SRAM"; need GDS_MAP "$GDS_MAP"
+else warn "GDS_* trống: không xuất GDS"; fi
+
+echo "== 4. Mã nguồn"
+for f in "$ROOT/rtl/gemm_ram_saed32.v" "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$ROOT/../pd45_chip/rtl/gemm_io.v" "$ROOT/../pd45_chip/rtl/PE.v"; do
+    [ -s "$f" ] && ok "có $(basename "$f")" || fail "thiếu $f (cần pd32_icc2/ và pd45_chip/ cạnh nhau)"
+done
+crlf=$(find "$ROOT" -path '*/runs' -prune -o -type f \( -name '*.sh' -o -name '*.tcl' \) \
+       -exec sh -c 'for f; do [ "$(tr -dc "\r" < "$f" | wc -c)" -gt 0 ] && echo "$f"; done' _ {} +)
+[ -z "$crlf" ] && ok "không file nào dính CRLF" || fail "file dính CRLF, sửa: find pd32_icc2 -type f \\( -name '*.sh' -o -name '*.tcl' \\) -exec sed -i 's/\\r\$//' {} +"
+
+echo "== 5. Máy"
+mkdir -p "$ROOT/runs" 2>/dev/null && [ -w "$ROOT/runs" ] && ok "ghi được runs/" || fail "không ghi được $ROOT/runs"
+free_g=$(df -Pk "$ROOT" | awk 'NR==2 {printf "%d", $4/1048576}')
+[ "${free_g:-0}" -ge 20 ] && ok "đĩa trống ${free_g} GB" || warn "đĩa trống ${free_g} GB (< 20 GB)"
+np=$(nproc 2>/dev/null || echo 1)
+[ "$CORES" -le "$np" ] && ok "CORES=$CORES (máy có $np)" || warn "CORES=$CORES > $np nhân"
+echo "$CLK_PERIOD" | grep -qE '^[0-9]+(\.[0-9]+)?$' && ok "CLK_PERIOD=$CLK_PERIOD ns" || fail "CLK_PERIOD không phải số"
+
+echo
+echo "CHECK_ENV fail=$nf warn=$nw  ($([ $nf -eq 0 ] && echo "đủ đồ: chạy ./run_icc2.sh" || echo "sửa các dòng FAIL rồi chạy lại"))"
+[ $nf -eq 0 ]
