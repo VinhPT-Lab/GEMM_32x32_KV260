@@ -313,13 +313,17 @@ proc st_pwr {} {
     # chỉ chặn trên VDD/VSS lõi; VDDIO/VSSIO nối qua rail các pad kề nhau, chỉ báo cáo
     redirect [file join $::R pwr_connectivity.rpt] {check_pg_connectivity -nets {VDD VSS}}
     if {$::CHIP} { try_cmd {redirect [file join $::R pwr_connectivity_io.rpt] {check_pg_connectivity -nets {VDDIO VSSIO}}} }
-    redirect [file join $::R pwr_drc.rpt] {check_pg_drc}
+    # cell chuẩn chưa đặt nằm chồng lên nhau ở gốc toạ độ: shorts CO/M1 hàng triệu là của chúng, không phải lưới nguồn
+    redirect [file join $::R pwr_drc.rpt] {first_ok {check_pg_drc -ignore_std_cells} {check_pg_drc}}
     # chỉ SRAM và pad: cell chuẩn chưa đặt (bước place mới chạm rail) nên luôn "floating" ở đây; dây treo chỉ báo cáo
     set fl [num_in [file join $::R pwr_connectivity.rpt] {floating (?:hard macros|I/O pads):\s*(\d+)}]
     puts "PWR dây treo=[num_in [file join $::R pwr_connectivity.rpt] {floating wires:\s*(\d+)}]"
     set dr [num_in [file join $::R pwr_drc.rpt] {[Tt]otal[^:\n]*:\s*(\d+)}]
     puts "PWR floating=$fl drc=$dr (-1 = không đọc được số, xem rpt/pwr_*.rpt)"
-    gate pwr [expr {$fl <= 0 && $dr <= 0}] "nguồn: floating=$fl, DRC=$dr"
+    set ok [expr {$fl <= 0 && $dr <= 0}]
+    # giữ lưới hỏng để soi (tools/pg_probe.tcl hoặc GUI): FROM=pwr chạy lại vẫn bắt đầu từ ${TOP}_fp
+    if {!$ok} { try_cmd {save_block -as ${::TOP}_pwr_dbg -force}; puts "SNAPSHOT ${::TOP}_pwr_dbg (chỉ để soi lỗi)" }
+    gate pwr $ok "nguồn: floating=$fl, DRC=$dr"
 }
 
 # mức tối ưu (OPT_POWER=0 tắt phần công suất nếu chạy quá lâu). Tên option lệch version: WARNING_TRY rồi đi tiếp
