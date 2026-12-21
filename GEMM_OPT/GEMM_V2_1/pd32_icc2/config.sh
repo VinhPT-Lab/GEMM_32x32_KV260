@@ -4,7 +4,7 @@
 #   repo yanfuti (Gitee) "library": ndm/*.ndm  tech/icc2/*.tf  tech/tluplus/*  (không có .db)
 # Trống: tự tìm thư mục chứa saed32_rvt.ndm trong $HOME (tìm lâu thì đặt hẳn đường dẫn vào đây).
 if [ -z "$SAED_REF" ]; then
-    SAED_REF=$(find "$HOME" -maxdepth 8 -type d -name saed32_rvt.ndm 2>/dev/null | head -1)
+    SAED_REF=$(find "$HOME" -maxdepth 8 -type d -name saed32_rvt.ndm -not -path "*/Trash/*" 2>/dev/null | head -1)   # bỏ bản trong thùng rác
     SAED_REF=$(dirname "$(dirname "$SAED_REF")")
 fi
 export SAED_REF
@@ -34,6 +34,10 @@ export GDS_STD=${GDS_STD:-}
 export GDS_SRAM=${GDS_SRAM:-}
 export GDS_MAP=${GDS_MAP:-}
 
+# tổng hợp: dc (Design Compiler) hoặc fc (Fusion Compiler; dùng khi DC báo DCSH-1 "not enabled" như máy trường)
+export SYN=${SYN:-dc}
+# PnR: icc2_shell; không có license ICC2 thì PNR_SHELL=fc_shell (Fusion Compiler chạy được cùng script)
+export PNR_SHELL=${PNR_SHELL:-icc2_shell}
 export CLK_PERIOD=${CLK_PERIOD:-10.0}     # ns, giống bản 45nm và FPGA
 export CORES=${CORES:-8}
 export CORE_UTIL=${CORE_UTIL:-0.70}       # ICC2 tính cả macro: 0.70 -> lõi ~5,2 mm², cell chuẩn dày ~45% (tools/est_area.py); nghẽn thì hạ 0.65

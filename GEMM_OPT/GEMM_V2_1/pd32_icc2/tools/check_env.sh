@@ -10,7 +10,8 @@ fail() { printf "  FAIL  %s\n" "$*"; nf=$((nf+1)); }
 need() { [ -n "$2" ] && [ -e "$2" ] && ok "$1 = $2" || fail "$1 = '$2' không có: đặt trong config.sh"; }
 
 echo "== 1. Tool Synopsys"
-for t in dc_shell icc2_shell; do p=$(command -v $t) && ok "$t: $p" || fail "không có '$t' trong PATH"; done
+case $SYN in dc) syn=dc_shell;; fc) syn=fc_shell;; *) fail "SYN phải là dc hoặc fc"; syn=dc_shell;; esac
+for t in $syn $PNR_SHELL; do p=$(command -v $t) && ok "$t: $p" || fail "không có '$t' trong PATH"; done
 [ "${BASH_VERSINFO[0]}" -ge 4 ] && ok "bash $BASH_VERSION" || fail "bash < 4"
 
 echo "== 2. License"
@@ -39,7 +40,8 @@ case $V_TT in none) ok "V_TT=none: không thêm góc tt (NDM SRAM của lab khô
 for c in $CORNERS; do case $c in ss125|ssm40|ffm40|ff125|tt) ;; *) fail "CORNERS có góc lạ: $c (chỉ ss125 ssm40 ffm40 ff125 tt)";; esac; done
 echo " $CORNERS " | grep -q " ss" && echo " $CORNERS " | grep -q " ff" && ok "CORNERS=$CORNERS" || fail "CORNERS cần ít nhất 1 góc ss và 1 góc ff"
 for v in ECO_ROUNDS NDR_WEIGHT OPT_POWER; do echo "${!v}" | grep -qE "^[0-9]+$" && ok "$v=${!v}" || fail "$v phải là số nguyên"; done
-if [ -n "$GDS_STD$GDS_SRAM$GDS_MAP" ]; then need GDS_STD "$GDS_STD"; need GDS_SRAM "$GDS_SRAM"; need GDS_MAP "$GDS_MAP"
+if [ -n "$GDS_STD$GDS_SRAM$GDS_MAP" ]; then for f in $GDS_STD; do need GDS_STD "$f"; done; for f in $GDS_SRAM; do need GDS_SRAM "$f"; done; need GDS_MAP "$GDS_MAP"
+    [ -n "$GDS_STD" ] && [ -n "$GDS_SRAM" ] || fail "GDS_STD và GDS_SRAM phải có cả hai"
 else warn "GDS_* trống: không xuất GDS"; fi
 
 echo "== 4. Mã nguồn"

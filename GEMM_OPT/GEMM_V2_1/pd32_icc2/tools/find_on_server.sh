@@ -30,7 +30,7 @@ echo; echo "### 1a. Tool trong PATH (không mở tool, chỉ xem đường dẫn
 for t in dc_shell icc2_shell icc2_lm_shell lc_shell pt_shell fm_shell icv StarXtract grdgenxo vcs verdi lmutil lmstat genus innovus; do
     p=$(command -v $t); printf "%-14s %s\n" $t "${p:+$(readlink -f "$p")}${p:--}"
 done
-f "1b. Tool Synopsys đã cài (kể cả chưa có trong PATH)" -maxdepth 7 -type f -path "*bin*" \( -name dc_shell -o -name icc2_shell -o -name icc2_lm_shell -o -name lc_shell -o -name pt_shell -o -name fm_shell -o -name icv -o -name StarXtract -o -name grdgenxo \)
+f "1b. Tool Synopsys đã cài (kể cả chưa có trong PATH; nhiều tool là symlink)" -maxdepth 7 \( -type f -o -type l \) -path "*bin*" \( -name dc_shell -o -name icc2_shell -o -name icc2_lm_shell -o -name lc_shell -o -name pt_shell -o -name fm_shell -o -name icv -o -name StarXtract -o -name grdgenxo \)
 
 echo; echo "### 2. License"
 echo "SNPSLMD_LICENSE_FILE=$SNPSLMD_LICENSE_FILE"; echo "LM_LICENSE_FILE=$LM_LICENSE_FILE"

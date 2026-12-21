@@ -343,7 +343,8 @@ proc st_signoff {} {
     foreach sc [scenarios] { try_cmd [list write_sdf -scenario $sc [file join $O ${TOP}_[string range $sc 5 end].sdf]] }
     write_sdc -output [file join $O ${TOP}_pnr.sdc]
     set gds {}
-    foreach k {GDS_STD GDS_SRAM} { if {[env_or $k ""] ne ""} { lappend gds $::env($k) } }
+    # mỗi biến có thể là nhiều file cách nhau dấu cách (EDK: 1 GDS mỗi macro SRAM)
+    foreach k {GDS_STD GDS_SRAM} { set gds [concat $gds [env_or $k ""]] }
     if {[llength $gds] && [env_or GDS_MAP ""] ne ""} {
         try_cmd {write_gds -design $TOP -hierarchy all -long_names -layer_map $::env(GDS_MAP) -merge_files $gds [file join $O $TOP.gds]}
     } else { puts "WARNING: GDS_STD/GDS_SRAM/GDS_MAP trống: không xuất GDS" }

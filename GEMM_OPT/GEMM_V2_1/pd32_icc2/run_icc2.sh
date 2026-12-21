@@ -18,27 +18,33 @@ fresh() { local d; d=$R/log/old/$(date +%Y%m%d_%H%M%S); [ -e "$1" ] && mkdir -p 
 st_check() { bash "$ROOT/tools/check_env.sh" || die "môi trường chưa đủ: sửa các dòng FAIL ở trên"; }
 
 # vài phút: license DC/ICC2, lệnh, NDM, TLU+ đọc được chưa. Hỏng ở đây thì chưa tốn giờ nào
+# mở thử một tool với script preflight; $1 tên log, $2 tool, $3 script, $4 chữ báo OK
+try_tool() {
+    fresh "$R/log/$1.log"
+    (cd "$R" && $2 -f "$ROOT/scripts/$3" < /dev/null > "$R/log/$1.log" 2>&1) || true
+    grep -h "PREFLIGHT\|Fatal\|DCSH-1" "$R/log/$1.log" || true
+    grep -q "$4" "$R/log/$1.log" || die "preflight $2 lỗi: xem $R/log/$1.log"
+}
 st_preflight() {
-    fresh "$R/log/preflight_dc.log"; fresh "$R/log/preflight_icc2.log"
-    (cd "$R" && dc_shell -f "$ROOT/scripts/preflight_dc.tcl" < /dev/null > "$R/log/preflight_dc.log" 2>&1) || true
-    grep -h "PREFLIGHT" "$R/log/preflight_dc.log" || true
-    grep -q "DC_PREFLIGHT_OK" "$R/log/preflight_dc.log" || die "preflight DC lỗi: xem $R/log/preflight_dc.log"
-    (cd "$R" && icc2_shell -f "$ROOT/scripts/preflight_icc2.tcl" < /dev/null > "$R/log/preflight_icc2.log" 2>&1) || true
-    grep -h "PREFLIGHT" "$R/log/preflight_icc2.log" || true
-    grep -q "PREFLIGHT_OK" "$R/log/preflight_icc2.log" || die "preflight ICC2 lỗi: xem $R/log/preflight_icc2.log"
+    # SYN=fc: fc_shell cũng mở NDM/TLU+ như ICC2, nên dùng chung script preflight của ICC2
+    if [ "$SYN" = fc ]; then try_tool preflight_fc fc_shell preflight_icc2.tcl PREFLIGHT_OK
+    else try_tool preflight_dc dc_shell preflight_dc.tcl DC_PREFLIGHT_OK; fi
+    [ "$SYN" = fc ] && [ "$PNR_SHELL" = fc_shell ] && return 0
+    try_tool preflight_icc2 "$PNR_SHELL" preflight_icc2.tcl PREFLIGHT_OK
 }
 
 st_syn() {
-    rm -f "$R/out/gemm_io.v" "$R/out/gemm_io.sdc"; fresh "$R/log/dc.log"
-    (cd "$R" && dc_shell -f "$ROOT/scripts/dc_syn.tcl" < /dev/null > "$R/log/dc.log" 2>&1) || true
-    grep -h "ERROR_STOP\|^macros:\|SYN WNS\|^Error" "$R/log/dc.log" | head -20 || true
-    grep -q "DC DONE" "$R/log/dc.log" && [ -s "$R/out/gemm_io.v" ] || die "DC dừng giữa chừng: xem $R/log/dc.log"
+    rm -f "$R/out/gemm_io.v" "$R/out/gemm_io.sdc"; fresh "$R/log/$SYN.log"
+    local sh=dc_shell; [ "$SYN" = fc ] && sh=fc_shell
+    (cd "$R" && $sh -f "$ROOT/scripts/${SYN}_syn.tcl" < /dev/null > "$R/log/$SYN.log" 2>&1) || true
+    grep -h "ERROR_STOP\|^macros:\|SYN WNS\|^Error\|Fatal" "$R/log/$SYN.log" | head -20 || true
+    grep -q "DC DONE\|FC DONE" "$R/log/$SYN.log" && [ -s "$R/out/gemm_io.v" ] || die "$sh dừng giữa chừng: xem $R/log/$SYN.log"
 }
 
 st_pnr() {
     [ -s "$R/out/gemm_io.v" ] || die "chưa có netlist: chạy bước syn trước"
     local rc=0; fresh "$R/log/icc2.log"
-    (cd "$R" && icc2_shell -f "$ROOT/scripts/icc2_pnr.tcl" < /dev/null > "$R/log/icc2.log" 2>&1) || rc=$?
+    (cd "$R" && $PNR_SHELL -f "$ROOT/scripts/icc2_pnr.tcl" < /dev/null > "$R/log/icc2.log" 2>&1) || rc=$?
     grep -h "^GATE\|ERROR_STOP\|^SNAPSHOT\|^ROUTE\|^SUMMARY\|^INIT\|^NDR\|^Error" "$R/log/icc2.log" | tail -30 || true
     [ $rc -eq 0 ] || die "ICC2 dừng (mã $rc): xem dòng GATE/ERROR_STOP ở trên, $R/gate/ và $R/log/icc2.log"
     grep -q "ICC2 DONE" "$R/log/icc2.log" || die "ICC2 dừng giữa chừng: xem $R/log/icc2.log"
