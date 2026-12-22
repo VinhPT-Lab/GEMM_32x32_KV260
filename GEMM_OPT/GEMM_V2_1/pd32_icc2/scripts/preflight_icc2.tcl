@@ -132,7 +132,9 @@ if {[catch {
     } else { create_lib $L -use_technology_lib [lindex $::env(NDM_STD) 0] -ref_libs $refs }
 } e]} { puts "PREFLIGHT_FAIL create_lib: $e"; incr bad }
 foreach r $refs { try_cmd [list open_lib $r] }
-foreach {pat need} {SRAMLP1RW64x32 1 SRAMLP2RW128x16 1 SHFILL* 1 TIE* 1 NBUFFX8_RVT 0 DCAP* 0} {
+set want {SHFILL* 1 TIE* 1 NBUFFX8_RVT 0 DCAP* 0}
+foreach c $SRAM_CELLS { lappend want $c 1 }
+foreach {pat need} $want {
     set n [sizeof_collection [get_lib_cells -quiet */$pat]]
     if {$n} { puts "PREFLIGHT cell $pat: $n" } elseif {$need} { puts "PREFLIGHT_FAIL không có cell $pat trong NDM"; incr bad } else { puts "PREFLIGHT_WARN không có cell $pat" }
 }

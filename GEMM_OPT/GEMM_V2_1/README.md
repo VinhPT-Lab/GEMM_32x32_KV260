@@ -19,4 +19,4 @@ See [implementation evidence](results/) and [synthesis provenance](results/ip_sy
 ## PD Innovus 45nm
 
 Flow PD (GPDK045, ring pad) giống bản V2.2: xem [PD45_README.md](PD45_README.md).
-Flow PD 32nm (SAED32, Synopsys DC + ICC2, lõi không pad, 224 SRAM thật): xem [pd32_icc2/README.md](pd32_icc2/README.md). Dựng máy để chạy: [pd32_icc2/README_SETUP.md](pd32_icc2/README_SETUP.md).
+Flow PD 32nm (SAED32, Synopsys DC + ICC2, lõi không pad, 76 SRAM thật): xem [pd32_icc2/README.md](pd32_icc2/README.md). Dựng máy để chạy: [pd32_icc2/README_SETUP.md](pd32_icc2/README_SETUP.md).

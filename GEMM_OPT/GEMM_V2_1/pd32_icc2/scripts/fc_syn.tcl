@@ -15,6 +15,10 @@ foreach {what cmd} [list analyze [list analyze -format sverilog -define MAC_MODE
                          set_top_module [list set_top_module $TOP]] {
     if {[catch {uplevel #0 $cmd} e]} { puts "ERROR_STOP: $what lỗi: $e"; exit 2 }
 }
+# thiếu loại SRAM trong NDM thì ô vẫn được đếm là macro, tổng hợp xong mới hỏng ở PnR: chặn từ đây (sau link, lúc này thư viện chắc chắn đã mở)
+foreach c $SRAM_CELLS {
+    if {![sizeof_collection [get_lib_cells -quiet */$c]]} { puts "ERROR_STOP: NDM_SRAM không có $c: chạy lại ./run_icc2.sh sramlib, hoặc đặt SRAM_SET=small"; exit 2 }
+}
 set n [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~SRAMLP*"]]
 puts "macros: sram=$n"
 if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAMLP*, có $n (NDM_SRAM đúng chưa?)"; exit 2 }

@@ -82,16 +82,19 @@ proc gen_sdc {path} {
     puts $f "set_false_path -from \[get_ports rst_n_async\]"
     close $f
 }
-# 224 macro: 96 SRAMLP1RW64x32 (feature 4 x 16, weight 4 x 8) + 128 SRAMLP2RW128x16 (accumulator 16 x 8)
-set N_SRAM [expr {$SMOKE ? 16 : 224}]
+# SRAM_SET (config.sh). big: 76 macro = 4 1RW256x128 (feature) + 8 1RW64x128 (weight) + 64 2RW128x32 (accumulator), rtl/memory_saed32.v
+#   small: 224 macro = 96 1RW64x32 (feature 64, weight 32) + 128 2RW128x16 (accumulator), memory.sv + rtl/gemm_ram_saed32.v
+set BIG [expr {[env_or SRAM_SET big] ne "small"}]
+if {$BIG} { set SRAM_CELLS {SRAMLP1RW256x128 SRAMLP1RW64x128 SRAMLP2RW128x32}; set N_SRAM [expr {$SMOKE ? 10 : 76}]
+} else { set SRAM_CELLS {SRAMLP1RW64x32 SRAMLP2RW128x16}; set N_SRAM [expr {$SMOKE ? 56 : 224}] }
 
 proc rtl_files {{bbox 0}} {
-    global ROOT RTL45 CHIP SMOKE
-    set rtl [list [file join $ROOT rtl gemm_ram_saed32.v]]
+    global ROOT RTL45 CHIP SMOKE BIG
+    set rtl [list [file join $ROOT rtl [expr {$BIG ? "memory_saed32.v" : "gemm_ram_saed32.v"}]]]
     if {$bbox} { lappend rtl [file join $ROOT rtl sram_bbox.v] }
     if {$CHIP} { lappend rtl [file join $ROOT rtl gemm_chip32.v] }
     foreach f [lsort [glob [file join $RTL45 *.v] [file join $RTL45 *.sv]]] {
-        if {[file tail $f] eq "gemm_chip.v" || ($SMOKE && [file tail $f] eq "gemm_io.v")} continue
+        if {[file tail $f] eq "gemm_chip.v" || ($SMOKE && [file tail $f] eq "gemm_io.v") || ($BIG && [file tail $f] eq "memory.sv")} continue
         lappend rtl $f
     }
     if {$SMOKE} { lappend rtl [file join $ROOT rtl smoke_core.v] }
@@ -99,7 +102,7 @@ proc rtl_files {{bbox 0}} {
 }
 
 # ---- thư viện và nguồn dùng chung cho fc_syn.tcl và icc2_pnr.tcl
-proc pad_ndm {} { return [file join $::RUN lib saed32_io_wb.ndm] }   ;# bước padlib tạo (scripts/pad_lib.tcl)
+proc pad_ndm {} { return [file join $::RUN lib saed32_io_wb.ndm] }   ;# bước padlib tạo (scripts/make_ndm.tcl)
 proc ref_libs {} {
     set l [concat $::env(NDM_STD) $::env(NDM_SRAM)]
     if {$::CHIP} { lappend l [pad_ndm] }

@@ -10,7 +10,7 @@ foreach db [concat $::env(DB_SS) [env_or DB_SRAM ""]] {
     if {[catch {read_file -format db $db} e] || $e eq "" || $e eq "0"} { puts "PREFLIGHT_FAIL đọc lỗi $db"; incr bad } else { puts "PREFLIGHT db [file tail $db] ok" }
 }
 if {[env_or DB_SRAM ""] ne ""} {
-    foreach c {SRAMLP1RW64x32 SRAMLP2RW128x16} {
+    foreach c $SRAM_CELLS {
         if {![sizeof_collection [get_lib_cells -quiet */$c]]} { puts "PREFLIGHT_FAIL DB_SRAM không có $c"; incr bad }
     }
 } else { puts "PREFLIGHT_WARN DB_SRAM trống: DC coi SRAM là hộp đen (rtl/sram_bbox.v)" }

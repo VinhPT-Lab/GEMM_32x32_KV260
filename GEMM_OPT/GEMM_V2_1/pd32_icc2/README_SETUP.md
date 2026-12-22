@@ -12,9 +12,10 @@ Máy gốc là một máy Linux trong lab. Máy lab khác thường có sẵn to
 | CPU, RAM | 28 CPU, 15 GB RAM | `nproc` và `free -h` |
 | Chỗ trống | `/tmp` còn 57 GB (cần ít nhất 20 GB) | `df -h /tmp ~` |
 | Tổng hợp và PnR | Fusion Compiler W-2024.09 | `ls /home/synopsys/tools/fusioncompiler` |
-| Tạo thư viện pad (chỉ khi `CHIP=1`) | `icc2_lm_shell` của ICC2 V-2023.12-SP5-1 | `ls /home/synopsys/tools/icc2` |
+| Tạo thư viện SRAM và pad | `icc2_lm_shell` của ICC2 V-2023.12-SP5-1 | `ls /home/synopsys/tools/icc2` |
 | License | Fusion Compiler, do người quản lý máy cấp | bước 1 |
 | Thư viện | SAED32: 4 bộ NDM, tech file, TLU+ | bước 2 |
+| Bộ EDK (cho 3 loại SRAM to và pad) | `SAED32nm_EDK_08_2025`, bung ra khoảng 18 GB | bước 2 |
 
 Fusion Compiler làm cả tổng hợp lẫn PnR, vì Design Compiler trên máy gốc báo `DCSH-1` (không bật được). Máy gốc không có `git`, code tải bằng `curl`.
 
@@ -75,6 +76,12 @@ Máy gốc chạy bằng một bản chép riêng của bộ này, chưa so từ
 (cd $SAED_REF; find CLIBs tech -type f | sort | xargs cksum)
 ```
 
+Thiết kế dùng 76 SRAM loại to. Thư viện của lab chưa chắc có 3 loại này, nên lần chạy đầu script tự tạo thư viện SRAM từ bộ EDK. Kiểm máy có bộ đó chưa:
+```bash
+ls ~/PDK_SYNOPSYS/*/*/SAED32_EDK/lib/sram_lp
+```
+Thấy `lef` và `db_nldm` là được. Bộ EDK để ở chỗ khác thì đặt thêm biến `EDK_SRAM` bằng đường dẫn tới thư mục `sram_lp`. Máy không có bộ EDK thì đặt biến `SRAM_SET` bằng `small`: flow dùng 224 SRAM nhỏ có sẵn trong thư viện của lab, chip to hơn khoảng 17%. Hai người dùng hai bộ SRAM khác nhau thì không so kết quả với nhau được.
+
 ## Bước 3. Lấy code
 
 Chạy trong `/tmp`, vì `/home` của máy lab gần đầy. Lệnh dưới tải nhánh `gemm-opt` (khoảng 80 MB) rồi chỉ giữ hai thư mục cần dùng, chưa tới 1 MB:
@@ -87,7 +94,7 @@ Hai thư mục `pd32_icc2` và `pd45_chip` phải nằm cạnh nhau, vì RTL c�
 
 Hai người dùng chung một tài khoản trên cùng một máy thì đổi `gemm_$USER` thành tên riêng, nếu không sẽ ghi đè kết quả của nhau.
 
-Khi có bản code mới, chạy lại lệnh `curl`. Code và `config.sh` bị ghi đè, còn kết quả trong `runs/` vẫn giữ.
+Khi có bản code mới, chạy lại lệnh `curl`. Code và `config.sh` bị ghi đè, còn kết quả trong `runs/` vẫn giữ. Đang có lượt chạy dở thì chờ nó xong, vì bước sau của lượt đó sẽ dùng nhầm script mới.
 
 ## Bước 4. Kiểm môi trường
 
@@ -99,7 +106,7 @@ Mất vài giây. Dòng cuối phải bắt đầu bằng `CHECK_ENV fail=0`. C�
 ```bash
 ./run_icc2.sh preflight
 ```
-Lệnh này mở Fusion Compiler thật để thử license, tên lệnh, NDM và TLU+. Mất 1 đến 2 phút. Dòng cuối phải là `PREFLIGHT_OK`.
+Lệnh này mở Fusion Compiler thật để thử license, tên lệnh, NDM và TLU+. Mất 1 đến 2 phút. Lần đầu lâu hơn, vì phải tạo thư viện SRAM trước (có dòng `SRAMLIB_OK`); đừng bấm Ctrl+C lúc đó. Dòng cuối phải là `PREFLIGHT_OK`.
 
 ## Bước 5. Chạy thử bản nhỏ
 
@@ -155,13 +162,16 @@ AlmaLinux mặc định dọn file trong `/tmp` không dùng quá 10 ngày. Ch�
 
 ## Lỗi hay gặp
 
-Các dòng dưới đều đã gặp trên máy gốc.
+Hầu hết các dòng dưới đã gặp trên máy gốc. Ba dòng về SRAM là trường hợp script tự báo.
 
 | Thấy | Nguyên nhân | Cách làm |
 |---|---|---|
 | `Unable to get shell start-up license keys` | Terminal này chưa có license | Quay lại terminal đã mở được `fc_shell`, hoặc nạp lại môi trường của lab. Vẫn lỗi thì hỏi người quản lý máy |
 | `Design Compiler is not enabled. (DCSH-1)` | Flow đang gọi Design Compiler | Đặt lại `SYN` và `PNR_SHELL` như bước 1 |
 | `fc_shell: Command not found`, hoặc `không có 'fc_shell' trong PATH` | Chưa đặt `PATH` trong terminal này | Dán lại khối lệnh ở bước 1 |
+| `SRAM_LEF = '' không có`, hoặc `SRAM_DB cần 8 file` | Không thấy bộ EDK | Đặt `EDK_SRAM`, hoặc đặt `SRAM_SET` bằng `small` (bước 2) |
+| `icc2_lm_shell không tạo được NDM sram` | Bước tạo thư viện SRAM hỏng | Gửi nhóm 40 dòng cuối của `runs/log/sramlib.log`. Muốn chạy tiếp ngay thì đặt `SRAM_SET` bằng `small` |
+| `block gemm_io_pwr có 224 SRAM, SRAM_SET đang đặt cần 76` | Kết quả trong `runs/` là của bộ SRAM khác | Chạy lại từ synth, hoặc đặt `SRAM_SET` về đúng bộ đã chạy |
 | `NDM_STD = '/saed32_rvt.ndm' không có` | `SAED_REF` trống hoặc trỏ sai, ví dụ trỏ vào bộ EDK | Trỏ vào thư mục chứa `CLIBs/` (bước 2) |
 | `Ambiguous output redirect.` | Gõ kiểu bash `> run.log 2>&1` trong csh | Dùng `>& run.log` |
 | `unknown command 'env' (CMD-005)` | Đang gõ lệnh Linux bên trong `fc_shell>` | Gõ `exit` trước |
@@ -185,7 +195,7 @@ Các dòng dưới đều đã gặp trên máy gốc.
 
 ## Bản full chip có vòng pad (tuỳ chọn)
 
-Chạy xong bản lõi rồi mới làm phần này. Cần thêm bộ EDK `SAED32nm_EDK_08_2025` của lab, bung ra khoảng 18 GB, trong đó vòng pad chỉ dùng `SAED32_EDK/lib/io_std`. Đặt bộ này trong `~/PDK_SYNOPSYS/32nm/` thì script tự tìm thấy. Để ở chỗ khác thì đặt biến `EDK_IO` bằng đường dẫn tới thư mục `io_std`.
+Chạy xong bản lõi rồi mới làm phần này. Pad lấy từ thư mục `SAED32_EDK/lib/io_std` của bộ EDK ở bước 2. Đặt bộ này trong `~/PDK_SYNOPSYS/32nm/` thì script tự tìm thấy. Để ở chỗ khác thì đặt biến `EDK_IO` bằng đường dẫn tới thư mục `io_std`.
 ```bash
 env CHIP=1 ./run_icc2.sh check
 env CHIP=1 ./run_icc2.sh smoke
@@ -202,8 +212,9 @@ Tính tới 22/12/2026, trên Fusion Compiler W-2024.09:
 | Bước | Kết quả trên máy gốc |
 |---|---|
 | check, preflight | Đạt |
-| synth | Xong, khoảng 6 phút với 8 luồng |
-| floorplan | Đặt đủ 224 SRAM. Phần nối nguồn (`pwr`) ngày 21/12 còn FAIL, script đã sửa nhưng chưa có kết quả chạy lại |
+| sramlib (tạo thư viện 3 loại SRAM to) | Chưa chạy trên tool thật, mới thử bằng tool giả |
+| synth | Xong với bộ 224 SRAM, khoảng 6 phút với 8 luồng. Bộ 76 SRAM chưa chạy |
+| floorplan | Bộ 224 SRAM: đặt đủ SRAM, phần nối nguồn (`pwr`) ngày 21/12 còn FAIL, script đã sửa nhưng chưa có kết quả chạy lại |
 | smoke, place, cts, route, signoff, `CHIP=1` | Chưa chạy xong trên tool thật, mới thử bằng tool giả |
 
 Chưa ai chạy hết bản lớn trên tool thật nên chưa có tổng thời gian để báo trước. Gặp lỗi từ `place` trở đi thì nhiều khả năng do script chứ không phải do máy bạn. Hãy gửi log cho nhóm.

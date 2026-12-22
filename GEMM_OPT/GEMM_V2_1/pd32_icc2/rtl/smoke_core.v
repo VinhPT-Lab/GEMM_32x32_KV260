@@ -6,14 +6,18 @@ module gemm_io(
  output reg  [15:0] out_data, output reg out_valid,out_sel,out_last, input wire out_ready,
  output wire        irq);
  reg [31:0] prev;
- reg [7:0] addr;
- wire [63:0] weights, acc;
+ reg [8:0] addr;
+ wire [127:0] fq, wq;
+ wire [63:0] acc;
  wire [167:0] sums;
  wire [63:0] data = {prev,in_data};
+ wire [63:0] weights = wq[63:0] ^ wq[127:64] ^ fq[63:0] ^ fq[127:64];
  // Đọc nửa đối diện để RAM một cổng không tranh chấp.
- wire [7:0] rd = {~addr[7],in_data[6:0]};
- memory #(64,8,1) w(clk,in_valid && in_sel[0],addr,data,out_ready,rd,weights);
- memory #(64,8) a(clk,in_valid && in_sel[1],addr,data ^ weights,out_ready,rd,acc);
+ wire [8:0] rd = {~addr[8:7],in_data[6:0]};
+ // Đủ ba kiểu RAM của lõi thật (feature, weight, accumulator) để thử mọi loại macro SRAM.
+ memory #(128,9)   f(clk,in_valid && in_sel[0],addr,{~data,data},out_ready,rd,fq);
+ memory #(128,8,1) w(clk,in_valid && in_sel[0],addr[7:0],{data,~data},out_ready,rd[7:0],wq);
+ memory #(64,8)    a(clk,in_valid && in_sel[1],addr[7:0],data ^ weights,out_ready,rd[7:0],acc);
  ProcessingElementRow #(.P_ARRAY_COLS(8)) row(
   .i_clk(clk),.i_rst_n(rst_n_async),.i_weight_load(out_ready),
   .i_feature_value(in_data[31:24]),.i_weight_matrix(weights),

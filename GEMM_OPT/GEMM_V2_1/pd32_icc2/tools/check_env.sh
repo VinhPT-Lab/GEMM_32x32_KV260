@@ -28,7 +28,18 @@ fi
 echo "== 3. Thư viện SAED32 (SAED_REF=$SAED_REF)"
 [ -d "$SAED_REF" ] && ok "SAED_REF có" || fail "không thấy SAED_REF: tìm bằng  find / -type d -name saed32_rvt.ndm 2>/dev/null  rồi đặt SAED_REF= thư mục chứa CLIBs/"
 for f in $NDM_STD; do need NDM_STD "$f"; done
-need NDM_SRAM "$NDM_SRAM"
+case $SRAM_SET in big|small) ok "SRAM_SET=$SRAM_SET";; *) fail "SRAM_SET phải là big hoặc small";; esac
+case $NDM_SRAM in "$ROOT"/runs_lib/*)   # tự tạo từ EDK (bước sramlib)
+    if [ -e "$NDM_SRAM" ]; then ok "NDM_SRAM = $NDM_SRAM (đã tạo)"
+    else
+        ok "NDM_SRAM chưa có: bước sramlib sẽ tạo $NDM_SRAM"
+        need SRAM_LEF "$SRAM_LEF"
+        for c in SRAMLP1RW256x128 SRAMLP1RW64x128 SRAMLP2RW128x32; do grep -qsE "^MACRO $c[[:space:]]*$" "$SRAM_LEF" && ok "LEF có $c" || fail "LEF không có $c: dùng SRAM_SET=small"; done
+        [ "$(echo $SRAM_DB | wc -w)" -eq 8 ] && for f in $SRAM_DB; do need SRAM_DB "$f"; done || fail "SRAM_DB cần 8 file saed32sramlp_{ss0p75v,ss0p95v,ff0p95v,ff1p16v}{125c,n40c}_*.db trong \$EDK_SRAM/db_nldm (EDK_SRAM=$EDK_SRAM), thấy: '$SRAM_DB'"
+        [ -n "$TECH_TF" ] || fail "cần TECH_TF (tạo NDM SRAM)"
+        p=$(command -v $LM_SHELL) && ok "$LM_SHELL: $p" || fail "không có '$LM_SHELL' trong PATH (cùng thư mục bin với fc_shell/icc2_shell)"
+    fi ;;
+*) need NDM_SRAM "$NDM_SRAM" ;; esac
 if [ "$SYN" != fc ]; then   # FC lấy timing thẳng từ NDM, không cần .db
     for f in $DB_SS; do need DB_SS "$f"; done
     [ "$(echo $DB_SS | wc -w)" -ge 1 ] || fail "DB_SS trống: cần saed32rvt_ss0p75v125c.db (repo GitHub Anilesh-Benjamin/saed32nm_edk)"
@@ -58,7 +69,8 @@ fi
 echo "== 4. Mã nguồn"
 core=$ROOT/../pd45_chip/rtl/gemm_io.v
 [ "$SMOKE" = 1 ] && core=$ROOT/rtl/smoke_core.v
-for f in "$ROOT/rtl/gemm_ram_saed32.v" $([ "$CHIP" = 1 ] && echo "$ROOT/rtl/gemm_chip32.v") "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$core" "$ROOT/../pd45_chip/rtl/PE.v"; do
+ram=memory_saed32.v; [ "$SRAM_SET" = small ] && ram=gemm_ram_saed32.v
+for f in "$ROOT/rtl/$ram" $([ "$CHIP" = 1 ] && echo "$ROOT/rtl/gemm_chip32.v") "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$core" "$ROOT/../pd45_chip/rtl/PE.v"; do
     [ -s "$f" ] && ok "có $(basename "$f")" || fail "thiếu $f (cần pd32_icc2/ và pd45_chip/ cạnh nhau)"
 done
 crlf=$(find "$ROOT" -path '*/runs*' -prune -o -type f \( -name '*.sh' -o -name '*.tcl' \) \

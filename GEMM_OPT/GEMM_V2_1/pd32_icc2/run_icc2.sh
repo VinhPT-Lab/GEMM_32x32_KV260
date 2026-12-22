@@ -3,7 +3,8 @@
 #   ./run_icc2.sh synth | floorplan | place | cts | route | signoff     chạy 1 bước (đọc checkpoint bước trước)
 #   ./run_icc2.sh all [--from place] [--to route]                        chạy nhiều bước (mặc định synth..signoff)
 #   ./run_icc2.sh                 = all (kèm check + preflight + padlib)
-#   ./run_icc2.sh smoke           thử synth..signoff với thiết kế tí hon 16 SRAM để dò lệnh lỗi, không dừng ở gate FAIL
+#   ./run_icc2.sh sramlib         tạo (lại) NDM của 3 loại SRAM to; các lệnh khác tự gọi khi chưa có (SRAM_SET=big)
+#   ./run_icc2.sh smoke           thử synth..signoff với thiết kế tí hon 10 SRAM để dò lệnh lỗi, không dừng ở gate FAIL
 #   ./run_icc2.sh check           chỉ kiểm môi trường (tool, license, file SAED32), vài giây
 #   ./run_icc2.sh preflight       mở thử FC/DC + ICC2: license, lệnh, NDM, TLU+ (vài phút)
 #   CHIP=1 SYN=fc ./run_icc2.sh   bản full chip có vòng pad: top gemm_chip, kết quả trong runs_chip/
@@ -57,6 +58,7 @@ try_tool() {
     grep -q "^$4[[:space:]]*$" "$R/log/$1.log" || die "preflight $2 lỗi: xem $R/log/$1.log"
 }
 st_preflight() {
+    need_sramlib
     # SYN=fc: fc_shell cũng mở NDM/TLU+ như ICC2, nên dùng chung script preflight của ICC2
     if [ "$SYN" = fc ]; then try_tool preflight_fc fc_shell preflight_icc2.tcl PREFLIGHT_OK
     else try_tool preflight_dc dc_shell preflight_dc.tcl DC_PREFLIGHT_OK; fi
@@ -64,18 +66,31 @@ st_preflight() {
     try_tool preflight_icc2 "$PNR_SHELL" preflight_icc2.tcl PREFLIGHT_OK
 }
 
-# CHIP=1: NDM pad từ LEF + .db của EDK (vài phút); bản lõi bỏ qua bước này
-st_padlib() {
-    [ "$CHIP" = 1 ] || { echo "CHIP=0: bỏ qua"; return 0; }
-    fresh "$R/log/padlib.log"
-    (cd "$R" && $LM_SHELL -f "$ROOT/scripts/pad_lib.tcl" < /dev/null > "$R/log/padlib.log" 2>&1) || true
-    grep -hE '^(ERROR_STOP|PADLIB_OK|Error|Fatal|Unable to get)' "$R/log/padlib.log" | head -20 || true
-    grep -q "^PADLIB_OK[[:space:]]" "$R/log/padlib.log" || die "$LM_SHELL không tạo được NDM pad: xem $R/log/padlib.log"
+# NDM từ LEF + .db của EDK: $1 = sram | pad
+make_ndm() {
+    local log=$R/log/$1lib.log; fresh "$log"
+    echo ">> tạo NDM $1 bằng $LM_SHELL (xem trực tiếp: tail -F $log)"
+    (cd "$R" && NDM_KIND=$1 $LM_SHELL -f "$ROOT/scripts/make_ndm.tcl" < /dev/null > "$log" 2>&1) || true
+    grep -hE '^(ERROR_STOP|WARNING_TRY|SRAMLIB_OK|PADLIB_OK|Error|Fatal|Unable to get)' "$log" | head -20 || true
+    grep -qE "^(SRAM|PAD)LIB_OK[[:space:]]" "$log" || die "$LM_SHELL không tạo được NDM $1: xem $log"
 }
+# CHIP=1: NDM pad; bản lõi bỏ qua bước này
+st_padlib() { [ "$CHIP" = 1 ] || { echo "CHIP=0: bỏ qua"; return 0; }; make_ndm pad; }
+# SRAM_SET=big: NDM 3 loại SRAM to
+st_sramlib() {
+    case $NDM_SRAM in "$ROOT"/runs_lib/*) ;; *) [ -e "$NDM_SRAM" ] || die "không thấy NDM_SRAM=$NDM_SRAM"; echo "NDM_SRAM=$NDM_SRAM có sẵn: bỏ qua"; return 0 ;; esac
+    mkdir -p "$ROOT/runs_lib"
+    # LEF của EDK ghi chân VDDL (vài loại cả VDD, VSS) là SIGNAL: sửa trên bản sao để tool coi là chân nguồn
+    export SRAM_LEF_PG=$ROOT/runs_lib/saed32sram_pg.lef
+    awk '$1=="PIN" {p=$2} $1=="USE" && p~/^VDD/ {sub(/SIGNAL/,"POWER")} $1=="USE" && p~/^VSS/ {sub(/SIGNAL/,"GROUND")} 1' "$SRAM_LEF" > "$SRAM_LEF_PG"
+    make_ndm sram
+}
+need_sramlib() { [ -e "$NDM_SRAM" ] || st_sramlib; }
 
 # 01 synth: runs/out/<top>.v + .sdc
 st_syn() {
     local sh=dc_shell rc=0 log=$R/log/$SYN$SFX.log; [ "$SYN" = fc ] && sh=fc_shell
+    need_sramlib
     rm -f "$R/out/$TOP$SFX.v" "$R/out/$TOP$SFX.sdc"; fresh "$log"
     run_live "$log" $sh -f "$ROOT/scripts/${SYN}_syn.tcl" || rc=$?
     warn_split "$log" synth
@@ -86,6 +101,7 @@ st_syn() {
 # ICC2 từ FROM tới TO (bước bên trong), một phiên tool
 st_pnr() {
     [ -s "$R/out/$TOP.v" ] || die "chưa có netlist $TOP.v: chạy bước synth trước"
+    need_sramlib
     local rc=0 log=$R/log/icc2$SFX.log; fresh "$log"
     run_live "$log" $PNR_SHELL -f "$ROOT/scripts/icc2_pnr.tcl" || rc=$?
     warn_split "$log"
@@ -111,13 +127,14 @@ st_report() {
 smoke_report() {
     local log logs=() steps="synth init fp pwr place cts route finish signoff"
     [ "$CHIP" = 1 ] && steps="padlib $steps"
-    for log in "$R/log/padlib.log" "$R/log/$SYN$SFX.log" "$R/log/icc2$SFX.log"; do
+    [ -f "$R/log/sramlib.log" ] && steps="sramlib $steps"
+    for log in "$R/log/sramlib.log" "$R/log/padlib.log" "$R/log/$SYN$SFX.log" "$R/log/icc2$SFX.log"; do
         [ -f "$log" ] && logs+=("$log")
     done
     set -o pipefail
     awk -v steps="$steps" -v rc="$1" '
         BEGIN { st="synth" }
-        FNR==1 { st=(FILENAME ~ /\/padlib\.log$/ ? "padlib" : FILENAME ~ /\/icc2/ ? "init" : "synth"); arrow=0 }
+        FNR==1 { st="synth"; if (match(FILENAME, /(sram|pad)lib\.log$/)) st=substr(FILENAME,RSTART,RLENGTH-4); else if (FILENAME ~ /\/icc2/) st="init"; arrow=0 }
         { sub(/\r$/, "") }
         /^=+ ICC2 / { st=$3 }
         /^GATE / { gate[st]=$3 }
@@ -173,7 +190,7 @@ run_steps() {
 [ $# -eq 0 ] && set -- all --full
 case $1 in
     smoke)
-        for log in "$R/log/padlib.log" "$R/log/$SYN$SFX.log" "$R/log/icc2$SFX.log"; do fresh "$log"; done
+        for log in "$R/log/sramlib.log" "$R/log/padlib.log" "$R/log/$SYN$SFX.log" "$R/log/icc2$SFX.log"; do fresh "$log"; done
         # Luôn tổng kết, kể cả khi tool dừng trước banner đầu tiên.
         set +e
         ( set -e; st_check; st_padlib; run_steps synth signoff )
@@ -192,9 +209,9 @@ case $1 in
     synth|floorplan|place|cts|route|signoff)
         [ $# -eq 1 ] || die "chạy 1 bước không nhận thêm tham số; nhiều bước: all --from $1 --to <bước>"
         run_steps "$1" "$1" ;;
-    *)  # tên bước cũ vẫn chạy: check preflight padlib syn pnr report (pnr đọc FROM/TO trong môi trường)
+    *)  # tên bước cũ vẫn chạy: check preflight sramlib padlib syn pnr report (pnr đọc FROM/TO trong môi trường)
         for s in "$@"; do
-            type "st_$s" >/dev/null 2>&1 || die "không có bước '$s' (synth floorplan place cts route signoff | smoke | all | check preflight padlib syn pnr report)"
+            type "st_$s" >/dev/null 2>&1 || die "không có bước '$s' (synth floorplan place cts route signoff | smoke | all | check preflight sramlib padlib syn pnr report)"
             echo; echo "######## $s  $(date '+%F %T')"
             "st_$s"
         done ;;

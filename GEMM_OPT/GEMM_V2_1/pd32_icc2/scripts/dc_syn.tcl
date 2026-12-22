@@ -1,5 +1,5 @@
 # dc_syn.tcl - Design Compiler: V2.1 (gemm_io + GEMM_top, phẳng) sang SAED32. Chạy qua run_icc2.sh syn.
-# Ra runs/out/gemm_io.v, gemm_io.sdc. RTL dùng chung với bản 45nm, chỉ thay RAM bằng rtl/gemm_ram_saed32.v.
+# Ra runs/out/gemm_io.v, gemm_io.sdc. RTL dùng chung với bản 45nm, chỉ thay RAM (SRAM_SET, common.tcl).
 source [file join [file dirname [info script]] common.tcl]
 banner "DC  period=$PERIOD ns"
 set_host_options -max_cores $CORES
@@ -23,7 +23,7 @@ try_cmd {check_design > [file join [rdir synth] syn_check_design.rpt]}
 set srams [get_cells -hier -filter "ref_name =~ SRAMLP*"]
 set n [sizeof_collection $srams]
 set_dont_touch $srams
-if {$SRAM_DB eq ""} { set_dont_touch [get_designs {SRAMLP2RW128x16 SRAMLP1RW64x32}] }
+if {$SRAM_DB eq ""} { set_dont_touch [get_designs $SRAM_CELLS] }
 puts "macros: sram=$n"
 if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAMLP*, có $n"; exit 2 }
 
@@ -59,9 +59,9 @@ if {$SRAM_DB eq ""} {
     set f [open $NET]; set t [read $f]; close $f
     # một tên mỗi lần: có nhóm (a|b) thì Tcl coi .*? là tham lam và xoá lố sang module khác
     set k 0
-    foreach m {SRAMLP2RW128x16 SRAMLP1RW64x32} { incr k [regsub "module $m\\M.*?endmodule\n?" $t {} t] }
+    foreach m $SRAM_CELLS { incr k [regsub "module $m\\M.*?endmodule\n?" $t {} t] }
     set f [open $NET w]; puts -nonewline $f $t; close $f
-    if {$k != 2} { puts "ERROR_STOP: không xoá được 2 module hộp đen SRAM khỏi netlist ($k)"; exit 2 }
+    if {$k != [llength $SRAM_CELLS]} { puts "ERROR_STOP: không xoá đủ [llength $SRAM_CELLS] module hộp đen SRAM khỏi netlist ($k)"; exit 2 }
 }
 try_cmd {write_sdc [file join $RUN out $TOP.sdc]}
 set wns [get_attribute [get_timing_paths -delay_type max -max_paths 1] slack]

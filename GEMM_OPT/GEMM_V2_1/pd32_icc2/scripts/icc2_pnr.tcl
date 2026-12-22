@@ -357,6 +357,7 @@ proc pg_drc {file {base {}}} {
 }
 # Khe giữa hai SRAM hẹp hơn bước dải M2 thì rail M1 trong khe có thể không có nguồn, cell đặt vào đó sẽ treo:
 # thêm dải M4 dọc trong khe như pns.tcl của lab, sau khi nối chân SRAM (chân cũng lên bằng M4, phải được đi trước).
+# channel_threshold = khe hẹp nhất còn chèn; khe nhỏ nhất ở đây là 2 x SRAM_KEEPOUT = 6 um.
 # Làm tăng DRC thì gỡ ra. Trả {DRC mới, loại} đo lần cuối.
 proc float_wires {} {
     redirect $::R/pwr_connectivity.rpt {check_pg_connectivity -nets {VDD VSS}}
@@ -805,6 +806,8 @@ if {$i0 > 0} {
     set prev ${TOP}_[lindex $STEPS [expr {$i0-1}]]
     if {[catch {open_lib $LIB; open_block $prev; link_block} e]} { puts "ERROR_STOP: không mở được block $prev, chạy bước trước đó đã: $e"; exit 2 }
     puts "mở $prev"
+    set n [sizeof_collection [hard_macros]]
+    if {$n != $N_SRAM} { puts "ERROR_STOP: block $prev có $n SRAM, SRAM_SET đang đặt cần $N_SRAM: đặt lại SRAM_SET cho đúng, hoặc chạy lại từ synth"; exit 2 }
     set g [file join $RUN gate [lindex $STEPS [expr {$i0-1}]].txt]
     if {$i0 > 1 && ![file exists $g]} { puts "ERROR_STOP: block $prev là của lần chạy cũ (có bước trước nó vừa chạy lại): chạy lại bước [lindex $STEPS [expr {$i0-1}]] trước"; exit 2 }
     if {[file exists $g]} {

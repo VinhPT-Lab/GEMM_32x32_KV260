@@ -12,6 +12,26 @@ export SAED_REF
 # luôn trả 0: run_icc2.sh chạy set -e, không thấy file tuỳ chọn thì chỉ để trống, không được thoát im lặng
 pick() { local d=$1; shift; local p f; for p in "$@"; do for f in $d/$p; do [ -e "$f" ] && { echo "$f"; return 0; }; done; done; return 0; }
 NDM_DIR=$(pick "$SAED_REF" CLIBs ndm); DB_DIR=$(pick "$SAED_REF" DBs db dbs)
+# thư mục lib/$1 của EDK: thử ~/PDK_SYNOPSYS trước, không có thì tìm file LEF $2 trong $HOME
+edk_lib() {
+    local d; d=$(pick "$HOME" "PDK_SYNOPSYS/*/*/SAED32_EDK/lib/$1" "*/*/*/SAED32_EDK/lib/$1")
+    [ -n "$d" ] || d=$(find "$HOME" -maxdepth 9 -type f -path "*/$1/lef/$2" -not -path "*/Trash/*" 2>/dev/null | head -1 | sed 's#/lef/[^/]*$##')
+    echo "$d"
+}
+
+# --- bộ SRAM. big: 76 con to (1RW256x128, 1RW64x128, 2RW128x32), SRAM gọn hơn 22%. NDM của lab không chắc có 3 loại này,
+#     nên bước sramlib tự tạo runs_lib/saed32_sram_big.ndm từ LEF + .db trong EDK lib/sram_lp (một lần, dùng chung).
+#     small: 224 con nhỏ (1RW64x32, 2RW128x16) có sẵn trong NDM của lab. Đổi bộ thì chạy lại từ synth.
+export SRAM_SET=${SRAM_SET:-big}
+if [ "$SRAM_SET" = big ]; then
+    export EDK_SRAM=${EDK_SRAM:-$(edk_lib sram_lp saed32sram.lef)}
+    export SRAM_LEF=${SRAM_LEF:-$(pick "$EDK_SRAM" lef/saed32sram.lef)}
+    # 4 góc lõi (0,75 / 0,95 V) + 4 góc bản CHIP=1 (0,95 / 1,16 V)
+    export SRAM_DB=${SRAM_DB:-$(for c in ss0p75v125c_i0p75v ss0p75vn40c_i0p75v ff0p95v125c_i0p95v ff0p95vn40c_i0p95v \
+        ss0p95v125c_i0p95v ss0p95vn40c_i0p95v ff1p16v125c_i1p16v ff1p16vn40c_i1p16v; do pick "$EDK_SRAM" "db_nldm/saed32sramlp_$c.db"; done | tr '\n' ' ')}
+    export DB_SRAM=${DB_SRAM:-$(pick "$EDK_SRAM" db_nldm/saed32sramlp_ss0p75v125c_i0p75v.db)}
+    export NDM_SRAM=${NDM_SRAM:-$ROOT/runs_lib/saed32_sram_big.ndm}
+fi
 
 # --- NDM cho ICC2 (có timing sẵn, ICC2 không cần .db)
 export NDM_STD=${NDM_STD:-"$NDM_DIR/saed32_rvt.ndm $NDM_DIR/saed32_hvt.ndm $NDM_DIR/saed32_lvt.ndm"}
@@ -41,18 +61,14 @@ export SMOKE=${SMOKE:-0}
 export GATE_STOP=${GATE_STOP:-$((1-SMOKE))} # 1: gate FAIL thì dừng (block vẫn lưu); 0: chỉ báo rồi chạy tiếp
 if [ "$CHIP" = 1 ]; then
     [ "$SMOKE" = 1 ] && export PAD_OFFSET=${PAD_OFFSET:-450}
-    [ -n "$EDK_IO" ] || EDK_IO=$(pick "$HOME" 'PDK_SYNOPSYS/*/*/SAED32_EDK/lib/io_std' '*/*/*/SAED32_EDK/lib/io_std')
-    if [ -z "$EDK_IO" ]; then
-        EDK_IO=$(find "$HOME" -maxdepth 9 -type f -name saed32_io_wb_all.lef -not -path "*/Trash/*" 2>/dev/null | head -1)
-        EDK_IO=${EDK_IO:+$(dirname "$(dirname "$EDK_IO")")}
-    fi
+    EDK_IO=${EDK_IO:-$(edk_lib io_std saed32_io_wb_all.lef)}
     # thư viện pad chỉ có góc lõi 0,95 V (ss) / 1,16 V (ff): lõi chạy theo (bản lõi riêng dùng 0,75 / 0,95 V)
     export V_SS=${V_SS:-0.95} V_FF=${V_FF:-1.16}
 fi
 export EDK_IO
 export PAD_LEF=${PAD_LEF:-$(pick "$EDK_IO/lef" saed32_io_wb_all.lef)}
 export PAD_DB=${PAD_DB:-$(for c in ss0p95v125c_2p25v ss0p95vn40c_2p25v ff1p16v125c_2p75v ff1p16vn40c_2p75v; do pick "$EDK_IO" "db_nldm/saed32io_wb_$c.db" "db_ccs/saed32io_wb_$c.db"; done | tr '\n' ' ')}
-export LM_SHELL=${LM_SHELL:-icc2_lm_shell}   # tạo NDM pad (bước padlib)
+export LM_SHELL=${LM_SHELL:-icc2_lm_shell}   # tạo NDM (bước sramlib, padlib)
 
 # tổng hợp: dc (Design Compiler) hoặc fc (Fusion Compiler; dùng khi DC báo DCSH-1 "not enabled" như máy trường)
 export SYN=${SYN:-dc}
@@ -60,9 +76,9 @@ export SYN=${SYN:-dc}
 export PNR_SHELL=${PNR_SHELL:-icc2_shell}
 export CLK_PERIOD=${CLK_PERIOD:-10.0}     # ns, giống bản 45nm và FPGA
 export CORES=${CORES:-8}
-export CORE_UTIL=${CORE_UTIL:-0.70}       # ICC2 tính cả macro: 0.70 -> lõi ~5,2 mm², cell chuẩn dày ~45% (tools/est_area.py); nghẽn thì hạ 0.65
+export CORE_UTIL=${CORE_UTIL:-0.70}       # ICC2 tính cả macro: 0.70 -> lõi ~4,7 mm² (tools/est_area.py); nghẽn thì hạ 0.65
 export MAX_LAYER=${MAX_LAYER:-M8}         # lớp đi dây tín hiệu cao nhất (M9 để nguồn)
-# góc tt: NDM SRAM của lab chỉ có góc ss/ff (đã đọc trong saed32_sram_lp.ndm), không có tt -> mặc định tắt.
+# góc tt: NDM SRAM chỉ có góc ss/ff, không có tt -> mặc định tắt.
 # NDM của trường có tt (vd tt0p85v25c cả cell chuẩn lẫn SRAM) thì đặt V_TT=0.85 để có báo cáo tt
 export V_TT=${V_TT:-none}
 # góc ICC2: ss125 ssm40 (setup), ffm40 ff125 (hold), đều có trong NDM SRAM. Muốn chạy nhanh hơn: CORNERS="ss125 ffm40"
