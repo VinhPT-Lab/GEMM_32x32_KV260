@@ -8,10 +8,10 @@ sys.stdout.reconfigure(encoding="utf-8")   # console Windows mặc định cp125
 UTIL = float(sys.argv[1]) if len(sys.argv) > 1 else 0.70   # CORE_UTIL của icc2_pnr.tcl (ICC2 tính cả macro)
 HALO = 3.0                                                  # SRAM_KEEPOUT
 SET = os.environ.get("SRAM_SET") or "big"
-# (vai trò, macro, số cổng, rộng, cao, số con, màu); kích thước từ lib/sram_lp/lef/saed32sram.lef của EDK
-M = {"big":   [("Accumulator", "SRAMLP2RW128x32", 2, 131.406, 154.678, 64, "#c0504d"),
-               ("Feature", "SRAMLP1RW256x128", 1, 372.879, 309.253, 4, "#4f81bd"),
-               ("Weight", "SRAMLP1RW64x128", 1, 197.522, 140.744, 8, "#9bbb59")],
+# (vai trò, macro, số cổng, rộng, cao, số con, màu); kích thước từ LEF của EDK: big lib/sram, small lib/sram_lp
+M = {"big":   [("Accumulator", "SRAM2RW128x32", 2, 131.406, 144.539, 64, "#c0504d"),
+               ("Feature", "SRAM1RW256x128", 1, 373.185, 299.412, 4, "#4f81bd"),
+               ("Weight", "SRAM1RW64x128", 1, 197.522, 130.061, 8, "#9bbb59")],
      "small": [("Accumulator", "SRAMLP2RW128x16", 2, 87.63, 146.025, 128, "#c0504d"),
                ("Feature", "SRAMLP1RW64x32", 1, 66.611, 143.041, 64, "#4f81bd"),
                ("Weight", "SRAMLP1RW64x32", 1, 66.611, 143.041, 32, "#9bbb59")]}[SET]

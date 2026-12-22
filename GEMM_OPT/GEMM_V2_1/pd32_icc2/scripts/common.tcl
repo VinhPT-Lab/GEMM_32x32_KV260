@@ -85,7 +85,7 @@ proc gen_sdc {path} {
 # SRAM_SET (config.sh). big: 76 macro = 4 1RW256x128 (feature) + 8 1RW64x128 (weight) + 64 2RW128x32 (accumulator), rtl/memory_saed32.v
 #   small: 224 macro = 96 1RW64x32 (feature 64, weight 32) + 128 2RW128x16 (accumulator), memory.sv + rtl/gemm_ram_saed32.v
 set BIG [expr {[env_or SRAM_SET big] ne "small"}]
-if {$BIG} { set SRAM_CELLS {SRAMLP1RW256x128 SRAMLP1RW64x128 SRAMLP2RW128x32}; set N_SRAM [expr {$SMOKE ? 10 : 76}]
+if {$BIG} { set SRAM_CELLS {SRAM1RW256x128 SRAM1RW64x128 SRAM2RW128x32}; set N_SRAM [expr {$SMOKE ? 10 : 76}]
 } else { set SRAM_CELLS {SRAMLP1RW64x32 SRAMLP2RW128x16}; set N_SRAM [expr {$SMOKE ? 56 : 224}] }
 
 proc rtl_files {{bbox 0}} {
@@ -108,7 +108,7 @@ proc ref_libs {} {
     if {$::CHIP} { lappend l [pad_ndm] }
     return $l
 }
-# lưới nguồn: VDD/VSS lõi; CHIP thêm VDDIO/VSSIO của vòng pad. VDDL của SRAM (LEF ghi USE SIGNAL) nối VDD.
+# lưới nguồn: VDD/VSS lõi; CHIP thêm VDDIO/VSSIO của vòng pad. VDDL (chỉ SRAMLP* của bộ small có) nối VDD.
 # Chân *PAD của pad nguồn (chỗ hàn dây) nối vào đúng lưới của nó.
 proc make_pg {} {
     create_net -power VDD; create_net -ground VSS

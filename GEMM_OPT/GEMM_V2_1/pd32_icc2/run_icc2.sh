@@ -80,7 +80,7 @@ st_padlib() { [ "$CHIP" = 1 ] || { echo "CHIP=0: bỏ qua"; return 0; }; make_nd
 st_sramlib() {
     case $NDM_SRAM in "$ROOT"/runs_lib/*) ;; *) [ -e "$NDM_SRAM" ] || die "không thấy NDM_SRAM=$NDM_SRAM"; echo "NDM_SRAM=$NDM_SRAM có sẵn: bỏ qua"; return 0 ;; esac
     mkdir -p "$ROOT/runs_lib"
-    # LEF của EDK ghi chân VDDL (vài loại cả VDD, VSS) là SIGNAL: sửa trên bản sao để tool coi là chân nguồn
+    # LEF của EDK có loại ghi chân nguồn là SIGNAL: sửa trên bản sao để tool coi là chân nguồn
     export SRAM_LEF_PG=$ROOT/runs_lib/saed32sram_pg.lef
     awk '$1=="PIN" {p=$2} $1=="USE" && p~/^VDD/ {sub(/SIGNAL/,"POWER")} $1=="USE" && p~/^VSS/ {sub(/SIGNAL/,"GROUND")} 1' "$SRAM_LEF" > "$SRAM_LEF_PG"
     make_ndm sram

@@ -24,19 +24,19 @@ endmodule
 module SRAMLP1RW64x32(input CE,CSB,WEB,OEB,input [5:0] A,input [31:0] I,output [31:0] O,input LS,DS,SD);
  sram1 #(6,32) s(CE,CSB,WEB,OEB,A,I,O,LS,DS,SD);
 endmodule
-module SRAMLP1RW64x128(input CE,CSB,WEB,OEB,input [5:0] A,input [127:0] I,output [127:0] O,input LS,DS,SD);
- sram1 #(6,128) s(CE,CSB,WEB,OEB,A,I,O,LS,DS,SD);
+module SRAM1RW64x128(input CE,CSB,WEB,OEB,input [5:0] A,input [127:0] I,output [127:0] O);
+ sram1 #(6,128) s(CE,CSB,WEB,OEB,A,I,O,1'b0,1'b0,1'b0);
 endmodule
-module SRAMLP1RW256x128(input CE,CSB,WEB,OEB,input [7:0] A,input [127:0] I,output [127:0] O,input LS,DS,SD);
- sram1 #(8,128) s(CE,CSB,WEB,OEB,A,I,O,LS,DS,SD);
+module SRAM1RW256x128(input CE,CSB,WEB,OEB,input [7:0] A,input [127:0] I,output [127:0] O);
+ sram1 #(8,128) s(CE,CSB,WEB,OEB,A,I,O,1'b0,1'b0,1'b0);
 endmodule
 module SRAMLP2RW128x16(input CE1,CSB1,WEB1,OEB1,input [6:0] A1,input [15:0] I1,output [15:0] O1,
                        input CE2,CSB2,WEB2,OEB2,input [6:0] A2,input [15:0] I2,output [15:0] O2,input LS1,LS2,DS1,DS2,SD);
  sram2 #(7,16) s(CE1,CSB1,WEB1,OEB1,A1,I1,O1,CE2,CSB2,WEB2,OEB2,A2,I2,O2,LS1,LS2,DS1,DS2,SD);
 endmodule
-module SRAMLP2RW128x32(input CE1,CSB1,WEB1,OEB1,input [6:0] A1,input [31:0] I1,output [31:0] O1,
-                       input CE2,CSB2,WEB2,OEB2,input [6:0] A2,input [31:0] I2,output [31:0] O2,input LS1,LS2,DS1,DS2,SD);
- sram2 #(7,32) s(CE1,CSB1,WEB1,OEB1,A1,I1,O1,CE2,CSB2,WEB2,OEB2,A2,I2,O2,LS1,LS2,DS1,DS2,SD);
+module SRAM2RW128x32(input CE1,CSB1,WEB1,OEB1,input [6:0] A1,input [31:0] I1,output [31:0] O1,
+                       input CE2,CSB2,WEB2,OEB2,input [6:0] A2,input [31:0] I2,output [31:0] O2);
+ sram2 #(7,32) s(CE1,CSB1,WEB1,OEB1,A1,I1,O1,CE2,CSB2,WEB2,OEB2,A2,I2,O2,1'b0,1'b0,1'b0,1'b0,1'b0);
 endmodule
 
 module tb_ram32;

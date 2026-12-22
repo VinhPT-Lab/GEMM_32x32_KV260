@@ -19,16 +19,16 @@ foreach {what cmd} [list analyze [list analyze -format sverilog -define MAC_MODE
 foreach c $SRAM_CELLS {
     if {![sizeof_collection [get_lib_cells -quiet */$c]]} { puts "ERROR_STOP: NDM_SRAM không có $c: chạy lại ./run_icc2.sh sramlib, hoặc đặt SRAM_SET=small"; exit 2 }
 }
-set n [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~SRAMLP*"]]
+set n [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~SRAM*"]]
 puts "macros: sram=$n"
-if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAMLP*, có $n (NDM_SRAM đúng chưa?)"; exit 2 }
+if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAM*, có $n (NDM_SRAM đúng chưa?)"; exit 2 }
 if {$CHIP} {
     set np [sizeof_collection [get_cells -hier -quiet -filter "ref_name=~*I1025_*"]]
     puts "macros: pad=$np"
     if {$np != $N_PAD} { puts "ERROR_STOP: cần $N_PAD pad tín hiệu *I1025_*, có $np (đã chạy bước padlib chưa?)"; exit 2 }
 }
 
-# một góc setup ss 125 °C khi tổng hợp, như DC đọc .db ss0p75v125c; ICC2 mở đủ 4 góc sau
+# một góc setup ss 125 °C khi tổng hợp, như DC; ICC2 mở đủ 4 góc sau
 make_pg
 read_parasitic_tech -tlup $::env(TLU_MAX) -layermap $::env(TLU_MAP) -name Cmax
 create_mode func; create_corner ss125

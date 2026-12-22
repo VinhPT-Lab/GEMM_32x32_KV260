@@ -5,7 +5,7 @@ Cùng thiết kế với `../pd45_chip` (bản FPGA chạy Qwen2.5-0.5B), chỉ 
 | | 45nm (`pd45_chip`) | 32nm (`pd32_icc2`) |
 |---|---|---|
 | Tool | Genus + Innovus | DC + ICC2 |
-| RAM | 24 macro abstract (64x256/64x512) | 76 macro SAED32 thật: 4 × `SRAMLP1RW256x128` (feature), 8 × `SRAMLP1RW64x128` (weight), 64 × `SRAMLP2RW128x32` (accumulator) = 1,98 mm². Bộ cũ 224 macro, 2,55 mm² vẫn chạy được: xem [Bộ SRAM](#bộ-sram) |
+| RAM | 24 macro abstract (64x256/64x512) | 76 macro SAED32 thật: 4 × `SRAM1RW256x128` (feature), 8 × `SRAM1RW64x128` (weight), 64 × `SRAM2RW128x32` (accumulator) = 1,87 mm². Bộ cũ 224 macro, 2,55 mm² vẫn chạy được: xem [Bộ SRAM](#bộ-sram) |
 | PE row | cứng hoá riêng rồi ghép | phẳng (DC/ICC2 xử lý cả lõi) |
 | Pad | có ring pad | có khi đặt `CHIP=1` (pad wire-bond của EDK) |
 
@@ -23,10 +23,10 @@ tail -F runs/log/icc2.log                    # log đầy đủ theo thời gian
 ### Bộ SRAM
 | `SRAM_SET` | Feature | Weight | Accumulator (2 cổng) | Macro | Diện tích SRAM | Die ước tính |
 |---|---|---|---|---|---|---|
-| `big` (mặc định) | 4 × `SRAMLP1RW256x128` | 8 × `SRAMLP1RW64x128` | 64 × `SRAMLP2RW128x32` | 76 | 1,98 mm² | 4,82 mm² |
+| `big` (mặc định) | 4 × `SRAM1RW256x128` | 8 × `SRAM1RW64x128` | 64 × `SRAM2RW128x32` | 76 | 1,87 mm² | 4,65 mm² |
 | `small` | 64 × `SRAMLP1RW64x32` | 32 × `SRAMLP1RW64x32` | 128 × `SRAMLP2RW128x16` | 224 | 2,55 mm² | 5,64 mm² |
 
-`big` cần EDK `lib/sram_lp` (LEF và `.db`): tự tìm trong `~/PDK_SYNOPSYS/*/*/SAED32_EDK/`, để chỗ khác thì đặt `EDK_SRAM`. Lần chạy đầu, bước `sramlib` dùng `icc2_lm_shell` tạo `runs_lib/saed32_sram_big.ndm`; các lần sau và cả `smoke`, `CHIP=1` dùng lại file này. Máy không có EDK thì đặt `SRAM_SET=small`, SRAM lấy thẳng từ NDM của lab. Đổi bộ thì phải chạy lại từ `synth`.
+`big` cần EDK `lib/sram` (LEF và `.db`): tự tìm trong `~/PDK_SYNOPSYS/*/*/SAED32_EDK/`, để chỗ khác thì đặt `EDK_SRAM`. Lần chạy đầu, bước `sramlib` dùng `icc2_lm_shell` tạo `runs_lib/saed32_sram_big.ndm`; các lần sau và cả `smoke`, `CHIP=1` dùng lại file này. Máy không có EDK thì đặt `SRAM_SET=small`, SRAM lấy thẳng từ NDM của lab. Đổi bộ thì phải chạy lại từ `synth`. `lib/sram` chỉ có góc 0,95 V (ss) và 1,16 V (ff), nên với bộ `big` cả lõi chạy ở hai mức này; bộ `small` chạy 0,75 / 0,95 V. Vì vậy công suất và timing của hai bộ không so trực tiếp với nhau được. Không dùng `lib/sram_lp` cho bộ `big`: `.db` của nó thiếu các chân ngủ `SD`, `DS`, `LS` mà LEF có, `icc2_lm_shell` báo NDM-031 rồi dừng.
 
 ### Từng bước
 Mỗi bước đọc checkpoint của bước trước, ghi checkpoint của nó, in 1 dòng `QOR`, thêm 1 hàng vào `runs/qor.csv`, rồi qua gate. Gate FAIL thì block vẫn được lưu rồi mới dừng: sửa xong chạy lại bước đó, hoặc gọi bước sau để đi tiếp (script in sẵn lệnh). `GATE_STOP=0`: chỉ báo, không dừng.
@@ -122,7 +122,7 @@ Lịch sử thay đổi và QoR trước/sau: [docs/qor_log.md](docs/qor_log.md)
 ## Mức tối ưu (ngang bản 45nm `pd45_chip`, trừ ring pad)
 | Bước | Làm gì | Cổng chặn |
 |---|---|---|
-| init | 4 góc: ss 0,75 V ở 125 °C và −40 °C (setup, −40 °C bắt hiệu ứng đảo nhiệt), ff 0,95 V ở −40 °C và 125 °C (hold); thêm tt nếu đặt `V_TT`; OCV derate 0,95/1,05; CRPR | đủ SRAM (76, bộ `small` 224) |
+| init | 4 góc: ss 0,95 V ở 125 °C và −40 °C (setup, −40 °C bắt hiệu ứng đảo nhiệt), ff 1,16 V ở −40 °C và 125 °C (hold); bộ `small`: 0,75 / 0,95 V; thêm tt nếu đặt `V_TT`; OCV derate 0,95/1,05; CRPR | đủ SRAM (76, bộ `small` 224) |
 | fp, pwr | ICC2 tự đặt SRAM (keepout `SRAM_KEEPOUT`); vòng lõi M8/M9, lưới M7/M8, dải M2, ring M5/M6 quanh từng SRAM, rail M1 không đi qua SRAM, dải M4 trong khe giữa các SRAM (theo `pns.tcl` lab ICC2) | SRAM khoá đủ; nguồn không hở, không DRC |
 | place | dây weight: NDR rộng + giãn ×2, ưu tiên M6..M8; CCD (lệch clock có lợi), tối ưu công suất (đổi sang HVT, thu nhỏ cell còn dư slack), thu hồi diện tích | setup ss > −0,5 ns |
 | cts | skew mục tiêu 0,15 ns; CCD + công suất + sửa hold mức cao; sau CTS hạ biên hold 0,25 → 0,10 ns | setup ss > −0,3 ns |
@@ -130,7 +130,7 @@ Lịch sử thay đổi và QoR trước/sau: [docs/qor_log.md](docs/qor_log.md)
 | finish | giãn + nới dây (như `wire_opt` bản 45nm), decap rồi filler; còn lỗi timing/DRC thì gỡ filler, sửa, lấp lại | timing + DRC + antenna |
 | signoff | đo lại có SI; LVS, nguồn; báo cáo 3 góc; netlist, netlist PG, DEF, SPEF, SDF từng góc, SDC, GDS nếu có | tất cả ở trên + LVS |
 
-Góc SRAM đủ, không cần làm abstract: NDM tự tạo (bộ `big`, từ 8 file `.db` của EDK) và NDM của lab (`small`) đều có timing thật 8 góc (ss 0,75/0,95 V, ff 0,95/1,16 V, mỗi mức ở 125 °C và −40 °C); 4 góc flow dùng đều nằm trong đó. Cả hai không có tt nên góc tt mặc định tắt. NDM có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/reports/<bước>/` xem tay.
+Góc SRAM đủ, không cần làm abstract: NDM tự tạo (bộ `big`, từ 4 file `.db` của EDK) có timing thật 4 góc (ss 0,95 V, ff 1,16 V, mỗi mức ở 125 °C và −40 °C), NDM của lab (`small`) có 8 góc; 4 góc flow dùng đều nằm trong đó. Cả hai không có tt nên góc tt mặc định tắt. NDM có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/reports/<bước>/` xem tay.
 Nút chỉnh trong `config.sh`: `CORNERS` (mặc định 4 góc; `CORNERS="ss125 ffm40"` chạy nhanh hơn), `OPT_POWER=0` (tắt tối ưu công suất nếu chạy quá lâu), `V_TT` (mặc định `none`), `ANT_RULES`/`ANT_CELL`, `ECO_ROUNDS`, `NDR_WEIGHT=0` (tắt NDR nếu nghẽn), `CORE_UTIL`. Không có license DC Ultra thì `dc_syn` tự lùi về `compile -map_effort high`.
 
 Máy không bật được DC (`Fatal: Design Compiler is not enabled. (DCSH-1)`): `SYN=fc ./run_icc2.sh` tổng hợp bằng Fusion Compiler (`scripts/fc_syn.tcl`, SRAM lấy thẳng từ NDM nên có timing thật), ra cùng netlist cho ICC2. Không có license ICC2 thì thêm `PNR_SHELL=fc_shell`. `GDS_STD`/`GDS_SRAM` nhận nhiều file cách nhau dấu cách (EDK để 1 GDS mỗi macro SRAM).
@@ -155,16 +155,16 @@ Chỉ `config.sh`. Đặt `SAED_REF` = thư mục gốc SAED32, nhận hai kiể
 - bộ lab ICC2 `ref/` (có `CLIBs/`, `DBs/`, `tech/`): đủ hết;
 - repo Gitee `yanfuti/yanfuti_icc2_block` thư mục `library/` (có `ndm/`, `tech/icc2`, `tech/tluplus`): đủ cho ICC2 nhưng **không có `.db`**, phải tự đặt `DB_SS`, `DB_SRAM` cho DC.
 
-Bộ SRAM `big` cần thêm `EDK_SRAM` = thư mục `lib/sram_lp` của EDK, nếu script không tự tìm thấy.
+Bộ SRAM `big` cần thêm `EDK_SRAM` = thư mục `lib/sram` của EDK, nếu script không tự tìm thấy.
 
 ## Đã kiểm
-- Lớp bọc RAM của cả hai bộ (`rtl/memory_saed32.v` cho `big`, `rtl/gemm_ram_saed32.v` cho `small`; chân theo `saed32sram.lef`, chân ngủ LS/DS/SD buộc 0) so với RAM chuẩn: `tb/tb_ram32.sv` PASS; bỏ luật lb≠cb thì tb báo `SRAM_CONFLICT` và FAIL (đã thử). Cả chip `pd45_chip/tb/tb_chip.sv` với bộ `big`: TB PASS, 6 job không sai số nào, không có `SRAM_CONFLICT`. Số macro đếm bằng Yosys: 76 và 224, bản `smoke` 10 và 56.
+- Lớp bọc RAM của cả hai bộ (`rtl/memory_saed32.v` cho `big`, `rtl/gemm_ram_saed32.v` cho `small`; chân theo `saed32sram.lef`, chân ngủ LS/DS/SD của bộ `small` buộc 0) so với RAM chuẩn: `tb/tb_ram32.sv` PASS; bỏ luật lb≠cb thì tb báo `SRAM_CONFLICT` và FAIL (đã thử). Cả chip `pd45_chip/tb/tb_chip.sv` với bộ `big`: TB PASS, 6 job không sai số nào, không có `SRAM_CONFLICT`. Số macro đếm bằng Yosys: 76 và 224, bản `smoke` 10 và 56.
 - Cú pháp Tcl/bash; `check_env.sh` dò đúng file (cả TLU nominal, luật antenna) trên cây SAED32 giả.
 - `run_icc2.sh preflight syn pnr report` chạy trọn (rc=0) với `dc_shell`/`icc2_shell` giả chạy script thật; DC không ra netlist và cổng cts FAIL đều dừng đúng. Cả 8 bước ICC2, DC và 2 preflight chạy trọn trong tclsh với lệnh Synopsys giả: luồng không lỗi Tcl; cổng chặn đúng khi thiếu macro, setup âm sau CTS, còn DRV, còn DRC; chạy lại `FROM=cts` và `V_TT=none` đều được; preflight báo FAIL khi NDM thiếu SRAM.
-- Ước lượng diện tích: `python tools/est_area.py [CORE_UTIL]` lấy cell chuẩn từ lần tổng hợp FC 21/12 (1,32 mm², trước tối ưu) và SRAM theo LEF → die ~4,82 mm² ở 0,70 (bộ `small`: 5,64 mm²), hình `docs/floorplan_32nm_est.svg`. Báo cáo `docs/BaoCao_PD32_V2_1.docx` viết cho bộ 224 SRAM, cell chuẩn suy từ số FPGA nên die ghi 5,36 mm².
+- Ước lượng diện tích: `python tools/est_area.py [CORE_UTIL]` lấy cell chuẩn từ lần tổng hợp FC 21/12 (1,32 mm², trước tối ưu) và SRAM theo LEF → die ~4,65 mm² ở 0,70 (bộ `small`: 5,64 mm²), hình `docs/floorplan_32nm_est.svg`. Báo cáo `docs/BaoCao_PD32_V2_1.docx` viết cho bộ 224 SRAM, cell chuẩn suy từ số FPGA nên die ghi 5,36 mm².
 
 ## Giả định chưa kiểm
-- Hành vi SRAM SAED32 (ghi khi CSB=0,WEB=0; giữ O khi CSB=1) lấy theo mô hình tự viết trong `tb/tb_ram32.sv`. EDK có model Verilog thật (`lib/sram_lp/verilog/saed32sram.v`): nên chạy lại tb với nó.
+- Hành vi SRAM SAED32 (ghi khi CSB=0,WEB=0; giữ O khi CSB=1) lấy theo mô hình tự viết trong `tb/tb_ram32.sv`. EDK có model Verilog thật (trong thư mục `verilog` của `lib/sram`, `lib/sram_lp`): nên chạy lại tb với nó.
 - Góc SRAM: 4 góc mặc định có trong `saed32_sram_lp.ndm` bản Gitee (đã đọc); NDM của lab chưa so. NDM cell chuẩn của trường chưa xem: thiếu góc nào thì ICC2 lấy góc gần nhất, xem `runs/reports/init/init_pvt.rpt`. Đổi áp bằng `V_SS`, `V_FF`.
 - Delay cổng vào/ra dùng chung một số (`IO_DELAY_FRAC`) cho cả setup lẫn hold, như bản 45nm: chưa phản ánh giao tiếp thật bên ngoài chip.
 - Bộ `small` mà không có `.db` SRAM: DC coi SRAM là hộp đen (`rtl/sram_bbox.v`), timing tới/từ SRAM chỉ được tối ưu ở ICC2.

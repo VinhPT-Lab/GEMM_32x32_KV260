@@ -20,12 +20,12 @@ current_design $TOP
 if {![link]} { puts "ERROR_STOP: link lỗi (thiếu .db SRAM?)"; exit 2 }
 try_cmd {check_design > [file join [rdir synth] syn_check_design.rpt]}
 
-set srams [get_cells -hier -filter "ref_name =~ SRAMLP*"]
+set srams [get_cells -hier -filter "ref_name =~ SRAM*"]
 set n [sizeof_collection $srams]
 set_dont_touch $srams
 if {$SRAM_DB eq ""} { set_dont_touch [get_designs $SRAM_CELLS] }
 puts "macros: sram=$n"
-if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAMLP*, có $n"; exit 2 }
+if {$n != $N_SRAM} { puts "ERROR_STOP: cần $N_SRAM macro SRAM*, có $n"; exit 2 }
 
 gen_sdc [file join $RUN out input.sdc]
 source [file join $RUN out input.sdc]

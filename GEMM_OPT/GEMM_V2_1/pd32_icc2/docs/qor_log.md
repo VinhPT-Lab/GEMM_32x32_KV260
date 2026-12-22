@@ -15,6 +15,7 @@ Mỗi lần đổi: đổi gì, ở bước nào, QoR trước / sau, nguyên nh
 | 2026-12-21 | `check_pg_drc -ignore_std_cells` | 113 | 81.378 | 17.492 | M2..M5 (11.648 / 8.768 / 9.624 / 41.613) trùng khít lần đầu dù lưới khác hẳn: có thể lỗi sẵn trong frame SRAM |
 | 2026-12-22 | cấm xoay SRAM 90°; thử lần lượt 5 cách nối chân; DRC chỉ tính phần tăng thêm | chưa chạy | chưa chạy | chưa chạy | log 21/12: cả 224 SRAM đều có chân lỗi; 2/2 SRAM xem được toạ độ có chân xếp thành cột dọc, bước 0,9 µm, tức bị xoay 90°. Chân M5 ở mép trên phải ra bằng M4 dọc; xoay rồi thì phải ra bằng chính M5 nên vướng khoảng cách. Script mẫu cùng macro để 40/40 SRAM ở R0. Chưa chứng minh mọi chân lỗi đều thuộc SRAM bị xoay |
 | 2026-12-22 | 224 SRAM nhỏ → 76 SRAM to (`SRAM_SET=big`), NDM tự tạo từ LEF + `.db` của EDK | chưa chạy | chưa chạy | chưa chạy | 224 con chiếm 2,55 mm², con nào cũng phải nối nguồn riêng. 76 con còn 1,98 mm² (−22%), die ước tính 5,64 → 4,82 mm² (−15%) |
+| 2026-12-22 | bộ `big` lấy SRAM từ `lib/sram` thay `lib/sram_lp`, lõi chạy 0,95 V (ss) / 1,16 V (ff) | chưa chạy | chưa chạy | chưa chạy | `.db` của `sram_lp` thiếu chân ngủ SD/DS/LS mà LEF có: `icc2_lm_shell` báo NDM-031, không tạo được NDM. `lib/sram` không có chân ngủ và VDDL, tạo được NDM; SRAM 1,98 → 1,87 mm², die ước tính 4,82 → 4,65 mm². Đổi lại, công suất không so trực tiếp với bộ 224 được |
 
 ## 03 place, 04 cts, 05 route, 06 signoff
 Chưa chạy. Sửa trước khi chạy (2026-12-22, thử bằng tool giả):

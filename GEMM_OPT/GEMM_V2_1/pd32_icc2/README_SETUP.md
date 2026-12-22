@@ -21,7 +21,14 @@ Fusion Compiler làm cả tổng hợp lẫn PnR, vì Design Compiler trên máy
 
 ## Bước 1. Mở được Fusion Compiler
 
-Mở terminal và nạp môi trường tool theo hướng dẫn của người quản lý máy. Sau đó xem mình đang ở shell nào, cột cuối ghi `csh`, `tcsh` hoặc `bash`:
+Mở terminal và nạp môi trường tool theo hướng dẫn của người quản lý máy. Trên máy trạm giống máy gốc là hai lệnh dưới, gõ trong mỗi terminal mới. Bỏ qua bước này thì tool báo `Unable to get shell start-up license keys`:
+```bash
+csh
+```
+```csh
+source /home/synopsys/tools/SNPS_run_tools_client.csh
+```
+Gõ `csh` lần nữa về sau sẽ mất các biến đã đặt, khi đó phải nạp lại từ đầu. Sau đó xem mình đang ở shell nào, cột cuối ghi `csh`, `tcsh` hoặc `bash`:
 ```bash
 ps -p $$
 ```
@@ -78,9 +85,9 @@ Máy gốc chạy bằng một bản chép riêng của bộ này, chưa so từ
 
 Thiết kế dùng 76 SRAM loại to. Thư viện của lab chưa chắc có 3 loại này, nên lần chạy đầu script tự tạo thư viện SRAM từ bộ EDK. Kiểm máy có bộ đó chưa:
 ```bash
-ls ~/PDK_SYNOPSYS/*/*/SAED32_EDK/lib/sram_lp
+ls ~/PDK_SYNOPSYS/*/*/SAED32_EDK/lib/sram
 ```
-Thấy `lef` và `db_nldm` là được. Bộ EDK để ở chỗ khác thì đặt thêm biến `EDK_SRAM` bằng đường dẫn tới thư mục `sram_lp`. Máy không có bộ EDK thì đặt biến `SRAM_SET` bằng `small`: flow dùng 224 SRAM nhỏ có sẵn trong thư viện của lab, chip to hơn khoảng 17%. Hai người dùng hai bộ SRAM khác nhau thì không so kết quả với nhau được.
+Thấy `lef` và `db_nldm` là được. Bộ EDK để ở chỗ khác thì đặt thêm biến `EDK_SRAM` bằng đường dẫn tới thư mục `sram`. Máy không có bộ EDK thì đặt biến `SRAM_SET` bằng `small`: flow dùng 224 SRAM nhỏ có sẵn trong thư viện của lab, chip to hơn khoảng 21%. Hai người dùng hai bộ SRAM khác nhau thì không so kết quả với nhau được.
 
 ## Bước 3. Lấy code
 
@@ -169,7 +176,7 @@ Hầu hết các dòng dưới đã gặp trên máy gốc. Ba dòng về SRAM l
 | `Unable to get shell start-up license keys` | Terminal này chưa có license | Quay lại terminal đã mở được `fc_shell`, hoặc nạp lại môi trường của lab. Vẫn lỗi thì hỏi người quản lý máy |
 | `Design Compiler is not enabled. (DCSH-1)` | Flow đang gọi Design Compiler | Đặt lại `SYN` và `PNR_SHELL` như bước 1 |
 | `fc_shell: Command not found`, hoặc `không có 'fc_shell' trong PATH` | Chưa đặt `PATH` trong terminal này | Dán lại khối lệnh ở bước 1 |
-| `SRAM_LEF = '' không có`, hoặc `SRAM_DB cần 8 file` | Không thấy bộ EDK | Đặt `EDK_SRAM`, hoặc đặt `SRAM_SET` bằng `small` (bước 2) |
+| `SRAM_LEF = '' không có`, hoặc `SRAM_DB cần 4 file` | Không thấy bộ EDK | Đặt `EDK_SRAM`, hoặc đặt `SRAM_SET` bằng `small` (bước 2) |
 | `icc2_lm_shell không tạo được NDM sram` | Bước tạo thư viện SRAM hỏng | Gửi nhóm 40 dòng cuối của `runs/log/sramlib.log`. Muốn chạy tiếp ngay thì đặt `SRAM_SET` bằng `small` |
 | `block gemm_io_pwr có 224 SRAM, SRAM_SET đang đặt cần 76` | Kết quả trong `runs/` là của bộ SRAM khác | Chạy lại từ synth, hoặc đặt `SRAM_SET` về đúng bộ đã chạy |
 | `NDM_STD = '/saed32_rvt.ndm' không có` | `SAED_REF` trống hoặc trỏ sai, ví dụ trỏ vào bộ EDK | Trỏ vào thư mục chứa `CLIBs/` (bước 2) |
@@ -212,7 +219,7 @@ Tính tới 22/12/2026, trên Fusion Compiler W-2024.09:
 | Bước | Kết quả trên máy gốc |
 |---|---|
 | check, preflight | Đạt |
-| sramlib (tạo thư viện 3 loại SRAM to) | Chưa chạy trên tool thật, mới thử bằng tool giả |
+| sramlib (tạo thư viện 3 loại SRAM to) | Tool thật đã tạo được thư viện từ `lib/sram` khi chạy thử riêng; chưa chạy qua script này |
 | synth | Xong với bộ 224 SRAM, khoảng 6 phút với 8 luồng. Bộ 76 SRAM chưa chạy |
 | floorplan | Bộ 224 SRAM: đặt đủ SRAM, phần nối nguồn (`pwr`) ngày 21/12 còn FAIL, script đã sửa nhưng chưa có kết quả chạy lại |
 | smoke, place, cts, route, signoff, `CHIP=1` | Chưa chạy xong trên tool thật, mới thử bằng tool giả |

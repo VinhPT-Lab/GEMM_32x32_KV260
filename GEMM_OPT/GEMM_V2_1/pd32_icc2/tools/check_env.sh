@@ -34,15 +34,15 @@ case $NDM_SRAM in "$ROOT"/runs_lib/*)   # tự tạo từ EDK (bước sramlib)
     else
         ok "NDM_SRAM chưa có: bước sramlib sẽ tạo $NDM_SRAM"
         need SRAM_LEF "$SRAM_LEF"
-        for c in SRAMLP1RW256x128 SRAMLP1RW64x128 SRAMLP2RW128x32; do grep -qsE "^MACRO $c[[:space:]]*$" "$SRAM_LEF" && ok "LEF có $c" || fail "LEF không có $c: dùng SRAM_SET=small"; done
-        [ "$(echo $SRAM_DB | wc -w)" -eq 8 ] && for f in $SRAM_DB; do need SRAM_DB "$f"; done || fail "SRAM_DB cần 8 file saed32sramlp_{ss0p75v,ss0p95v,ff0p95v,ff1p16v}{125c,n40c}_*.db trong \$EDK_SRAM/db_nldm (EDK_SRAM=$EDK_SRAM), thấy: '$SRAM_DB'"
+        for c in SRAM1RW256x128 SRAM1RW64x128 SRAM2RW128x32; do grep -qsE "^MACRO $c[[:space:]]*$" "$SRAM_LEF" && ok "LEF có $c" || fail "LEF không có $c: dùng SRAM_SET=small"; done
+        [ "$(echo $SRAM_DB | wc -w)" -eq 4 ] && for f in $SRAM_DB; do need SRAM_DB "$f"; done || fail "SRAM_DB cần 4 file saed32sram_{ss0p95v,ff1p16v}{125c,n40c}.db trong \$EDK_SRAM/db_nldm (EDK_SRAM=$EDK_SRAM), thấy: '$SRAM_DB'"
         [ -n "$TECH_TF" ] || fail "cần TECH_TF (tạo NDM SRAM)"
         p=$(command -v $LM_SHELL) && ok "$LM_SHELL: $p" || fail "không có '$LM_SHELL' trong PATH (cùng thư mục bin với fc_shell/icc2_shell)"
     fi ;;
 *) need NDM_SRAM "$NDM_SRAM" ;; esac
 if [ "$SYN" != fc ]; then   # FC lấy timing thẳng từ NDM, không cần .db
     for f in $DB_SS; do need DB_SS "$f"; done
-    [ "$(echo $DB_SS | wc -w)" -ge 1 ] || fail "DB_SS trống: cần saed32rvt_ss0p75v125c.db (repo GitHub Anilesh-Benjamin/saed32nm_edk)"
+    [ "$(echo $DB_SS | wc -w)" -ge 1 ] || fail "DB_SS trống: cần saed32rvt_ss0p75v125c.db, bộ SRAM big thì ss0p95v125c.db (repo GitHub Anilesh-Benjamin/saed32nm_edk)"
     if [ -n "$DB_SRAM" ]; then need DB_SRAM "$DB_SRAM"; else warn "DB_SRAM trống: DC coi SRAM là hộp đen (rtl/sram_bbox.v), ICC2 vẫn có timing SRAM từ NDM"; fi
 fi
 if [ -n "$TECH_TF" ]; then need TECH_TF "$TECH_TF"; else warn "TECH_TF trống: dùng tech nhúng trong NDM (create_lib -use_technology_lib)"; fi

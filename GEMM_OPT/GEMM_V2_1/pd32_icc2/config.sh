@@ -19,17 +19,19 @@ edk_lib() {
     echo "$d"
 }
 
-# --- bộ SRAM. big: 76 con to (1RW256x128, 1RW64x128, 2RW128x32), SRAM gọn hơn 22%. NDM của lab không chắc có 3 loại này,
-#     nên bước sramlib tự tạo runs_lib/saed32_sram_big.ndm từ LEF + .db trong EDK lib/sram_lp (một lần, dùng chung).
+# --- bộ SRAM. big: 76 con to (1RW256x128, 1RW64x128, 2RW128x32), SRAM gọn hơn 27%. NDM của lab không chắc có 3 loại này,
+#     nên bước sramlib tự tạo runs_lib/saed32_sram_big.ndm từ LEF + .db trong EDK lib/sram (một lần, dùng chung).
+#     Không lấy lib/sram_lp: .db của nó thiếu chân ngủ SD/DS/LS mà LEF có, icc2_lm_shell báo NDM-031 rồi dừng.
 #     small: 224 con nhỏ (1RW64x32, 2RW128x16) có sẵn trong NDM của lab. Đổi bộ thì chạy lại từ synth.
 export SRAM_SET=${SRAM_SET:-big}
 if [ "$SRAM_SET" = big ]; then
-    export EDK_SRAM=${EDK_SRAM:-$(edk_lib sram_lp saed32sram.lef)}
+    export EDK_SRAM=${EDK_SRAM:-$(edk_lib sram saed32sram.lef)}
     export SRAM_LEF=${SRAM_LEF:-$(pick "$EDK_SRAM" lef/saed32sram.lef)}
-    # 4 góc lõi (0,75 / 0,95 V) + 4 góc bản CHIP=1 (0,95 / 1,16 V)
-    export SRAM_DB=${SRAM_DB:-$(for c in ss0p75v125c_i0p75v ss0p75vn40c_i0p75v ff0p95v125c_i0p95v ff0p95vn40c_i0p95v \
-        ss0p95v125c_i0p95v ss0p95vn40c_i0p95v ff1p16v125c_i1p16v ff1p16vn40c_i1p16v; do pick "$EDK_SRAM" "db_nldm/saed32sramlp_$c.db"; done | tr '\n' ' ')}
-    export DB_SRAM=${DB_SRAM:-$(pick "$EDK_SRAM" db_nldm/saed32sramlp_ss0p75v125c_i0p75v.db)}
+    # lib/sram chỉ có góc 0,95 V (ss) / 1,16 V (ff): cell chuẩn chạy theo cùng điện áp
+    export V_SS=${V_SS:-0.95} V_FF=${V_FF:-1.16}
+    export SRAM_DB=${SRAM_DB:-$(for c in ss0p95v125c ss0p95vn40c ff1p16v125c ff1p16vn40c; do pick "$EDK_SRAM" "db_nldm/saed32sram_$c.db"; done | tr '\n' ' ')}
+    export DB_SRAM=${DB_SRAM:-$(pick "$EDK_SRAM" db_nldm/saed32sram_ss0p95v125c.db)}
+    DB_SS=${DB_SS:-$(for v in rvt hvt lvt; do pick "$DB_DIR" "saed32${v}_ss0p95v125c.db"; done | tr '\n' ' ')}
     export NDM_SRAM=${NDM_SRAM:-$ROOT/runs_lib/saed32_sram_big.ndm}
 fi
 
@@ -62,7 +64,7 @@ export GATE_STOP=${GATE_STOP:-$((1-SMOKE))} # 1: gate FAIL thì dừng (block v�
 if [ "$CHIP" = 1 ]; then
     [ "$SMOKE" = 1 ] && export PAD_OFFSET=${PAD_OFFSET:-450}
     EDK_IO=${EDK_IO:-$(edk_lib io_std saed32_io_wb_all.lef)}
-    # thư viện pad chỉ có góc lõi 0,95 V (ss) / 1,16 V (ff): lõi chạy theo (bản lõi riêng dùng 0,75 / 0,95 V)
+    # thư viện pad chỉ có góc lõi 0,95 V (ss) / 1,16 V (ff): lõi chạy theo (bộ SRAM big cũng vậy; bộ small không pad dùng 0,75 / 0,95 V)
     export V_SS=${V_SS:-0.95} V_FF=${V_FF:-1.16}
 fi
 export EDK_IO

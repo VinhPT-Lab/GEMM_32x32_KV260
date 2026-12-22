@@ -22,7 +22,7 @@ proc snap {step} {
     puts "SNAPSHOT $b"
     if {$step ne "init" && ![file exists $g]} { set f [open $g w]; puts $f "FAIL\nblock đã lưu nhưng bước chưa đo xong"; close $f }
 }
-proc hard_macros {} { return [get_cells -hier -quiet -filter "is_hard_macro==true && ref_name=~SRAMLP*"] }   ;# chỉ SRAM, không tính pad
+proc hard_macros {} { return [get_cells -hier -quiet -filter "is_hard_macro==true && ref_name=~SRAM*"] }   ;# chỉ SRAM, không tính pad
 # tổng các số khớp regexp trong file báo cáo; -1 = không đọc được (version khác in khác).
 # need: tổng 0 chỉ đáng tin khi thấy đủ chừng ấy dòng, không thì báo cáo thiếu mục nào đó vẫn thành "sạch"
 proc num_in {file re {need 1}} {
@@ -37,8 +37,8 @@ proc lines_in {file re} {
     set f [open $file]; set t [read $f]; close $f
     return [llength [regexp -all -inline -line -- $re $t]]
 }
-# góc: tên -> {TLU+ nhiệt_độ biến_áp process vai_trò}. Bốn góc mặc định đều có trong saed32_sram_lp.ndm
-# (đã đọc: ss/ff × 0,75/0,95/1,16 V × 125/-40 °C). ss -40 °C bắt hiệu ứng đảo nhiệt (32nm có thể chậm hơn khi lạnh),
+# góc: tên -> {TLU+ nhiệt_độ biến_áp process vai_trò}. V_SS/V_FF: bộ SRAM big hoặc CHIP=1 là 0,95/1,16 V,
+# bộ small không pad 0,75/0,95 V (saed32_sram_lp.ndm có cả hai mức, 125/-40 °C). ss -40 °C bắt hiệu ứng đảo nhiệt (32nm có thể chậm hơn khi lạnh),
 # ff 125 °C bắt hold khi nóng. tt chỉ khi V_TT khác none (NDM SRAM của lab không có tt).
 array set CORNER_DEF {
     ss125 {Cmax 125 V_SS 0.99 setup}

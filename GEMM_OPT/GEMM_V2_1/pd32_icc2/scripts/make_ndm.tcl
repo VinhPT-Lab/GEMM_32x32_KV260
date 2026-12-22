@@ -1,5 +1,5 @@
 # make_ndm.tcl - icc2_lm_shell: tạo NDM từ LEF + .db của EDK cho những cell bộ lab không có. NDM_KIND:
-#   sram (SRAM_SET=big): 3 loại SRAM to của lib/sram_lp -> $NDM_SRAM (runs_lib/, dùng chung cho runs/ runs_smoke/ runs_chip/)
+#   sram (SRAM_SET=big): 3 loại SRAM to của lib/sram -> $NDM_SRAM (runs_lib/, dùng chung cho runs/ runs_smoke/ runs_chip/)
 #   pad  (CHIP=1)      : pad wire-bond của lib/io_std   -> runs_chip/lib/saed32_io_wb.ndm
 # fc_syn/icc2_pnr đọc qua ref_libs. Chạy qua: ./run_icc2.sh sramlib | padlib
 source [file join [file dirname [info script]] common.tcl]
