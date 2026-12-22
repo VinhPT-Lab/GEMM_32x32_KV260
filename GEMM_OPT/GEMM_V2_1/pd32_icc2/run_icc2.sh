@@ -188,6 +188,11 @@ run_steps() {
 }
 
 [ $# -eq 0 ] && set -- all --full
+# hai lượt cùng thư mục kết quả: lượt sau xoá thư viện của lượt trước. Tool giữ khoá tới khi tắt hẳn
+case $1 in check|report) ;; *)
+    exec 9> "$R/.lock"
+    ! command -v flock >/dev/null || flock -n 9 || die "đang có lượt khác chạy trong $R (xem: tail -F $R/log/icc2$SFX.log), chờ xong rồi chạy lại" ;;
+esac
 case $1 in
     smoke)
         for log in "$R/log/sramlib.log" "$R/log/padlib.log" "$R/log/$SYN$SFX.log" "$R/log/icc2$SFX.log"; do fresh "$log"; done

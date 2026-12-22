@@ -126,8 +126,8 @@ Lịch sử thay đổi và QoR trước/sau: [docs/qor_log.md](docs/qor_log.md)
 | fp, pwr | ICC2 tự đặt SRAM (keepout `SRAM_KEEPOUT`); vòng lõi M8/M9, lưới M7/M8, dải M2, ring M5/M6 quanh từng SRAM, rail M1 không đi qua SRAM, dải M4 trong khe giữa các SRAM (theo `pns.tcl` lab ICC2) | SRAM khoá đủ; nguồn không hở, không dây treo, không DRC |
 | place | một buffer cạnh mỗi chân ra SRAM (`lib/sram` chỉ cho tải 25 fF); dây weight: NDR rộng + giãn ×2, ưu tiên M6..M8; CCD (lệch clock có lợi), tối ưu công suất (đổi sang HVT, thu nhỏ cell còn dư slack), thu hồi diện tích | setup ss > −0,5 ns |
 | cts | skew mục tiêu 0,15 ns; CCD + công suất + sửa hold mức cao; sau CTS hạ biên hold 0,25 → 0,10 ns | setup ss > −0,3 ns |
-| route | SI (né nhiễu xuyên âm), antenna (có `ANT_RULES`), CCD + công suất trong route_opt, lặp ECO tới khi sạch | timing mọi góc + DRC + antenna + DRV |
-| finish | giãn + nới dây (như `wire_opt` bản 45nm), lấp filler; decap chỉ chèn khi thư viện ghi `DCAP` là loại filler, SAED32 thì không; còn lỗi timing/DRC thì gỡ filler, sửa, lấp lại | timing + DRC + antenna |
+| route | SI (né nhiễu xuyên âm), antenna (có `ANT_RULES`), CCD + công suất trong route_opt (tải tính dư 2% để DRV không dừng sát giới hạn), lặp ECO tới khi sạch | timing mọi góc + DRC + antenna + DRV |
+| finish | lấp filler, router sửa DRC do filler gây ra; không giãn / nới dây vì làm tăng DRV; decap chỉ chèn khi thư viện ghi `DCAP` là loại filler, SAED32 thì không; còn lỗi timing/DRC thì gỡ filler, sửa, lấp lại | timing + DRC + antenna |
 | signoff | đo lại có SI; LVS, nguồn; báo cáo 3 góc; netlist, netlist PG, DEF, SPEF, SDF từng góc, SDC, GDS nếu có | tất cả ở trên + LVS |
 
 Góc SRAM đủ, không cần làm abstract: NDM tự tạo (bộ `big`, từ 4 file `.db` của EDK) có timing thật 4 góc (ss 0,95 V, ff 1,16 V, mỗi mức ở 125 °C và −40 °C), NDM của lab (`small`) có 8 góc; 4 góc flow dùng đều nằm trong đó. Cả hai không có tt nên góc tt mặc định tắt. NDM có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/reports/<bước>/` xem tay.
@@ -170,7 +170,7 @@ Bộ SRAM `big` cần thêm `EDK_SRAM` = thư mục `lib/sram` của EDK, nếu 
 - Bộ `small` mà không có `.db` SRAM: DC coi SRAM là hộp đen (`rtl/sram_bbox.v`), timing tới/từ SRAM chỉ được tối ưu ở ICC2.
 - Bộ `big`: bảng timing của SRAM chỉ đo tới tải khoảng 8 fF, tải lớn hơn là ngoại suy; timing bản lớn chưa biết tới khi chạy place.
 - Không có decap và chưa phân tích sụt áp.
-- Đã chạy trên Fusion Compiler W-2024.09 thật (22/12/2026, bộ 76 SRAM): sramlib, preflight, synth, init, fp, pwr đạt; `smoke` chạy đủ mọi bước nhưng signoff còn FAIL, script đã sửa và từng phần sửa đã thử riêng trên tool thật, chưa chạy lại trọn (số ở `docs/qor_log.md`). Bản lớn từ place trở đi, `CHIP=1` và nhánh DC/ICC2 mới chạy với tool giả: lệnh lệch version in `WARNING_TRY`, lệnh bắt buộc lỗi thì dừng có `ERROR_STOP`. Vì vậy chạy `smoke` trước bản lớn.
+- Đã chạy trên Fusion Compiler W-2024.09 thật (22/12/2026, bộ 76 SRAM): sramlib, preflight, synth, init, fp, pwr đạt; `smoke` chạy đủ mọi bước nhưng signoff còn FAIL, script đã sửa và từng phần sửa đã thử riêng trên tool thật, chưa chạy lại trọn (số ở `docs/qor_log.md`). Bản lớn đã qua place với setup dương, overflow 1,05% (ngưỡng 1,0%); từ cts trở đi, `CHIP=1` và nhánh DC/ICC2 mới chạy với tool giả: lệnh lệch version in `WARNING_TRY`, lệnh bắt buộc lỗi thì dừng có `ERROR_STOP`. Vì vậy chạy `smoke` trước bản lớn.
 
 ## Lấy thư viện (đã tìm trên Gitee/GitHub, 12/2026)
 | File | Nguồn |

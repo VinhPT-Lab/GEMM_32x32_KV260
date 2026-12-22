@@ -221,7 +221,8 @@ Tính tới 22/12/2026, trên Fusion Compiler W-2024.09:
 | check, sramlib, preflight | Đạt |
 | smoke | Chạy đủ mọi bước trong khoảng 7 phút. Lần đầu signoff còn FAIL, script đã sửa, chưa chạy lại trọn |
 | synth | Đạt, đủ 76 SRAM, 249.322 cell |
-| floorplan | Đạt: 76/76 SRAM có nguồn, DRC lưới nguồn 0, khoảng 5 phút. Phần gỡ dây treo thêm vào sau lần chạy này |
-| place, cts, route, signoff bản lớn, `CHIP=1` | Chưa chạy trên tool thật |
+| floorplan | Đạt: 76/76 SRAM có nguồn, DRC lưới nguồn 0, dây nguồn treo 0, khoảng 5 phút |
+| place bản lớn | Chạy xong trong khoảng 38 phút với 16 luồng, cần khoảng 7 GB RAM. Setup dương ở cả hai góc chậm; nghẽn dây 1,05%, vượt nhẹ ngưỡng 1,0% nên cổng báo FAIL |
+| cts, route, signoff bản lớn, `CHIP=1` | Chưa chạy trên tool thật |
 
 Chưa ai chạy hết bản lớn trên tool thật nên chưa có tổng thời gian để báo trước. Gặp lỗi từ `place` trở đi thì nhiều khả năng do script chứ không phải do máy bạn. Hãy gửi log cho nhóm.
