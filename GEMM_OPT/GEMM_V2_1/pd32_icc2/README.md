@@ -13,25 +13,113 @@ Cùng thiết kế với `../pd45_chip` (bản FPGA chạy Qwen2.5-0.5B), chỉ 
 ```bash
 cd pd32_icc2
 ./run_icc2.sh check                          # kiểm tool, license, file SAED32 (vài giây)
-./run_icc2.sh preflight                      # mở thử DC + ICC2: license, NDM, TLU+ (vài phút)
-nohup ./run_icc2.sh > run.log 2>&1 &         # check preflight syn pnr report
-tail -f run.log
-FROM=cts ./run_icc2.sh pnr                   # chạy lại từ một bước ICC2
+./run_icc2.sh preflight                      # mở thử FC/DC + ICC2: license, NDM, TLU+ (vài phút)
+nohup ./run_icc2.sh > run.log 2>&1 &         # cả chuỗi: check preflight padlib synth .. signoff
+tail -F runs/log/icc2.log                    # log đầy đủ theo thời gian thực (run.log chỉ có dòng chính)
 ```
-Bước ICC2: `init fp pwr place cts route finish signoff`. Cổng chặn ở `runs/gate/`, tóm tắt ở `runs/summary.txt`.
+
+### Từng bước
+Mỗi bước đọc checkpoint của bước trước, ghi checkpoint của nó, in 1 dòng `QOR`, thêm 1 hàng vào `runs/qor.csv`, rồi qua gate. Gate FAIL thì block vẫn được lưu rồi mới dừng: sửa xong chạy lại bước đó, hoặc gọi bước sau để đi tiếp (script in sẵn lệnh). `GATE_STOP=0`: chỉ báo, không dừng.
+
+| Lệnh | Bước ICC2 bên trong | Đọc | Ghi |
+|---|---|---|---|
+| `./run_icc2.sh smoke` | synth đến signoff, 16 SRAM | `rtl/smoke_core.v` và RTL RAM, PE | `runs_smoke/smoke.txt` |
+| `./run_icc2.sh synth` | FC/DC | RTL | `runs/out/<top>.v`, `.sdc` |
+| `./run_icc2.sh floorplan` | init, fp, pwr | netlist | block `<top>_init`, `_fp`, `_pwr` |
+| `./run_icc2.sh place` | place | `<top>_pwr` | `<top>_place` |
+| `./run_icc2.sh cts` | cts | `<top>_place` | `<top>_cts` |
+| `./run_icc2.sh route` | route, finish | `<top>_cts` | `<top>_route`, `_finish` |
+| `./run_icc2.sh signoff` | signoff | `<top>_finish` | `<top>_signoff`, `runs/out/` (.v, .def, SPEF, SDF, GDS) |
+| `./run_icc2.sh all --from place --to route` | nhiều bước, một phiên tool | | |
+
+`<top>` = `gemm_io` (lõi, `runs/`) hoặc `gemm_chip` (`CHIP=1`, `runs_chip/`). Block nằm trong `runs/gemm.nlib`. Cách cũ vẫn chạy: `FROM=pwr TO=pwr ./run_icc2.sh pnr`.
+
+Report mỗi bước ở `runs/reports/<bước>/`: `util.rpt` (utilization, số cell), `timing_setup.rpt` / `timing_hold.rpt` (10 path xấu nhất), `congestion.rpt` (place, cts), `warnings.txt` (mã cảnh báo nhiều nhất, Error, lệnh lệch version), cộng report riêng của bước (`pwr_drc.rpt`, `route_check_*.rpt`, `signoff_*`…). Dòng QoR, ví dụ:
+```
+QOR place [PASS] wns=-0.12  tns=-3.40  nvp=41  whs=0.02  util=0.68  cells=251186  overflow=0.3   (tag=main)
+```
+`tns`/`nvp` đếm ở góc setup chính, tối đa `QOR_MAX_PATHS` path (vượt thì ghi `>=N`). Đặt `LABEL=keepout4` để đánh dấu hàng trong `qor.csv`.
+
+### Dò lệnh lỗi trước khi chạy bản lớn
+```bash
+export SYN=fc PNR_SHELL=fc_shell        # csh: setenv SYN fc ; setenv PNR_SHELL fc_shell
+./run_icc2.sh preflight
+./run_icc2.sh smoke
+```
+**preflight** quét mọi lệnh, option, app option trong script rồi hỏi `help` của chính tool. Thiếu lệnh bắt buộc, NDM hay TLU+ (`PREFLIGHT_MISSING_MUST`, `PREFLIGHT_FAIL`) thì dừng. `PREFLIGHT_BAD_OPT`, `PREFLIGHT_BAD_APPOPT` chỉ là cảnh báo: chữ trong `help` có thể khác mẫu.
+
+**smoke** chạy thật từ synth tới signoff trên thiết kế tí hon (`rtl/smoke_core.v`: 8 SRAM mỗi loại + một hàng 8 PE) với đúng script của bản lớn. Kết quả ở `runs_smoke/`, bảng cuối ở `runs_smoke/smoke.txt`:
+- `SMOKE_OK`: mọi bước chạy tới cuối. Đọc thêm cột GATE và các dòng `Error` / `WARNING_TRY` in bên dưới.
+- `SMOKE_FAIL n bước hỏng`: có bước dừng giữa chừng (`ERROR_STOP`); các bước sau vẫn được chạy thử để dò hết lỗi trong một lần.
+
+Full chip: `CHIP=1 ./run_icc2.sh smoke` (kết quả `runs_smoke_chip/`, `PAD_OFFSET` mặc định 450 µm vì lõi thử nhỏ).
+
+### Gate (ngưỡng trong `config.sh`)
+| Bước | Chặn khi | Biến |
+|---|---|---|
+| synth | WNS < ngưỡng (mặc định không chặn: `logic_opto` chưa chèn buffer, WNS vô nghĩa) | `GATE_SYN_WNS_MIN` |
+| fp | Thiếu SRAM đã khoá, có SRAM xoay 90°, utilization > ngưỡng hoặc pad sai | `GATE_FP_UTIL_MAX=0.80` |
+| pwr | SRAM/pad chưa nối nguồn hoặc DRC mới vượt ngưỡng | `GATE_PWR_FLOAT_MAX=0`, `GATE_PWR_DRC_MAX=0` |
+| place | cell sai chỗ; cell nằm trên rail không có nguồn; setup ss ≤ ngưỡng; overflow global route > ngưỡng | `GATE_PLACE_WNS_MIN=-0.5`, `GATE_CONG_MAX=1.0` (%) |
+| cts | setup ss ≤ ngưỡng | `GATE_CTS_WNS_MIN=-0.3` |
+| route, finish, signoff | setup/hold dưới ngưỡng; DRC > ngưỡng; antenna; DRV; (signoff) LVS, nguồn | `GATE_WNS_MIN=0`, `GATE_WHS_MIN=0`, `GATE_DRC_MAX=0` |
+
+Số đo không đọc được (`-1`, tool in báo cáo khác mẫu) không chặn, xem tay report của bước. Riêng signoff thì chặn và ghi rõ số nào không đọc được, file nào chưa xuất được.
+
+**Bước pwr.** Chân nguồn SRAM là các ô 0,3 µm trên M5 ở mép trên. Script thử lần lượt các cách nối chân vào ring M5/M6 quanh SRAM (`PG_PIN_RECIPE`), dừng ở cách đầu tiên sạch, không có thì giữ cách ít SRAM treo nhất, rồi ít DRC mới, rồi ít chân lỗi. Mỗi cách in một dòng `PWR cách …`, log riêng ở `reports/pwr/pwr_<cách>.log`. `m56_force` (bỏ kiểm DRC khi vẽ) chỉ được chọn khi `check_pg_drc` đo lại không thấy DRC mới, còn không thì chỉ để xem cái gì cản.
+DRC tính theo phần **tăng thêm** của từng loại so với trước khi vẽ (`pwr_drc_base.rpt`), vì frame SRAM có sẵn lỗi. Vẽ lưới xong mà số lỗi tăng thì in `PWR CẢNH BÁO` và tách theo vị trí: lỗi nằm trọn trong SRAM, lớp M1 tới M5, coi như có sẵn; còn lại tính cho lưới. Gate FAIL thì `reports/pwr/pg_probe.txt` có hình, via, vùng cấm quanh 1 chân VSS + 1 chân VDD lỗi và vị trí DRC từng loại.
+
+### Knob theo bước
+Đặt trong `config.sh` hoặc trước lệnh (`CORE_UTIL=0.65 ./run_icc2.sh floorplan`). Đổi `CLK_PERIOD`, `CORNERS`, `V_SS`/`V_FF`/`V_TT` thì chạy lại từ `floorplan` (clock và góc lưu trong block). Chạy lại một bước thì các bước sau nó cũng phải chạy lại, script không cho dùng block cũ.
+
+| Bước | Knob | Ảnh hưởng | Mặc định | Nên thử |
+|---|---|---|---|---|
+| synth | `CLK_UNC` | biên setup: cao thì tool cố hơn (cell to hơn, diện tích tăng) | 0.25 ns | 0.15 / 0.25 / 0.35 |
+| synth | `SYN_TO` | `logic_opto` nhanh, chưa buffer; `initial_opto` có buffer, timing tin được, lâu hơn | logic_opto | initial_opto khi cần đánh giá timing ở synth |
+| synth, PnR | `VT_DONT_USE` | cấm loại ngưỡng: bỏ LVT giảm rò, chậm hơn | trống | `*/*_LVT` |
+| synth, PnR | `OPT_POWER` | đổi sang HVT, thu nhỏ cell khi dư slack: giảm công suất, chạy lâu hơn | 1 | 0 / 1 |
+| synth | `IO_DELAY_FRAC` | phần chu kỳ cho input/output delay | 0.30 | 0.2 / 0.3 |
+| floorplan | `CORE_UTIL` | mật độ lõi: thấp thì dễ route, die to hơn | 0.70 | 0.65 / 0.70 / 0.75 |
+| floorplan | `SRAM_KEEPOUT` | khoảng trống quanh SRAM (ring nguồn M5/M6 cần ~2,4 µm) | 3 µm | 3 / 4 / 5 |
+| floorplan | `SRAM_ORIENT` | hướng SRAM được phép (không xoay 90°: sai hướng poly, chân nguồn không ra được) | `"R0 R180 MX MY"` | `R0` |
+| floorplan | `PG_PIN_RECIPE` | cách nối chân nguồn SRAM: `m54`/`m56` lên bằng M4/M6, `_via` bỏ kiểm DRC ở via, `_w025` dây 0,25 µm | trống (tự thử) | tên cách đã sạch, để khỏi thử lại |
+| floorplan | `PG_CHANNEL` | dải M4 trong khe giữa các SRAM để rail M1 ở đó có nguồn; tự gỡ nếu sinh DRC | 1 | 0 / 1 |
+| floorplan | `PAD_OFFSET` (CHIP) | khoảng pad tới lõi | 340 µm | 340 / 360 |
+| place | `PLACE_EFFORT` | mức tối ưu placement và giảm nghẽn | high | medium / high |
+| place | `PLACE_MAX_UTIL` | mật độ tối đa vùng nghẽn | 0.85 | 0.75 / 0.85 |
+| place | `MAX_NET_LEN` | dây dài hơn bị chèn buffer | 400 µm | 300 / 400 / 600 |
+| place, route | `NDR_WEIGHT` | dây weight rộng + giãn ×2 trên M6..M8: ít nhiễu/trễ, tốn track | 1 | 0 / 1 |
+| place, route | `MAX_LAYER` | lớp tín hiệu cao nhất | M8 | M7 / M8 |
+| cts | `CTS_SKEW` | lệch clock mục tiêu: thấp thì cây clock nhiều buffer hơn | 0.15 ns | 0.10 / 0.15 / 0.20 |
+| cts | `CTS_MAX_FANOUT` | fanout tối đa của buffer clock | 24 | 16 / 24 / 32 |
+| cts | `CTS_MAXTRAN` | slew tối đa trên cây clock | theo thư viện | 0.15 / 0.20 / 0.30 |
+| cts | `CTS_HOLD_UNC` | biên hold sau CTS | 0.10 ns | 0.05 / 0.10 |
+| route | `ECO_ROUNDS` | số vòng route_opt + sửa DRC sau route | 3 | 2 / 3 / 5 |
+| route | `ROUTE_ITERS` | vòng detail route tối đa | 40 | 40 / 60 |
+| route | `REDUNDANT_VIA` | via đôi: bền hơn, có thể thêm DRC | medium | low / medium / high |
+| signoff | `CORNERS` | số góc STA | 4 góc | `"ss125 ffm40"` khi thử nhanh |
+
+### Sweep một knob
+```bash
+nohup tools/sweep.sh floorplan CORE_UTIL 0.65 0.70 0.75 > sweep.log 2>&1 &
+tools/sweep.sh place PLACE_EFFORT medium high
+```
+Mỗi giá trị mở cùng checkpoint của bước trước (chuỗi chính), lưu block `<top>_<bước>_sw<giờ>_<KNOB>_<giá trị>`, report `runs/reports/<bước>_sw…/`, một hàng `qor.csv`. Chuỗi chính không bị đè. Cuối in bảng so sánh. Chạy lần lượt (15 GB RAM). Chọn xong: sửa giá trị trong `config.sh`, chạy lại bước đó (`./run_icc2.sh <bước>`) để ghi checkpoint chính. Sweep `floorplan` bắt đầu từ `fp` (giữ `init`).
+
+Lịch sử thay đổi và QoR trước/sau: [docs/qor_log.md](docs/qor_log.md).
 
 ## Mức tối ưu (ngang bản 45nm `pd45_chip`, trừ ring pad)
 | Bước | Làm gì | Cổng chặn |
 |---|---|---|
 | init | 4 góc: ss 0,75 V ở 125 °C và −40 °C (setup, −40 °C bắt hiệu ứng đảo nhiệt), ff 0,95 V ở −40 °C và 125 °C (hold); thêm tt nếu đặt `V_TT`; OCV derate 0,95/1,05; CRPR | đủ 224 SRAM |
-| fp, pwr | ICC2 tự đặt SRAM, vòng + lưới M8/M9, rail M1 | SRAM khoá đủ; nguồn không hở, không DRC |
+| fp, pwr | ICC2 tự đặt SRAM (keepout `SRAM_KEEPOUT`); vòng lõi M8/M9, lưới M7/M8, dải M2, ring M5/M6 quanh từng SRAM, rail M1 không đi qua SRAM, dải M4 trong khe giữa các SRAM (theo `pns.tcl` lab ICC2) | SRAM khoá đủ; nguồn không hở, không DRC |
 | place | dây weight: NDR rộng + giãn ×2, ưu tiên M6..M8; CCD (lệch clock có lợi), tối ưu công suất (đổi sang HVT, thu nhỏ cell còn dư slack), thu hồi diện tích | setup ss > −0,5 ns |
 | cts | skew mục tiêu 0,15 ns; CCD + công suất + sửa hold mức cao; sau CTS hạ biên hold 0,25 → 0,10 ns | setup ss > −0,3 ns |
 | route | SI (né nhiễu xuyên âm), antenna (có `ANT_RULES`), CCD + công suất trong route_opt, lặp ECO tới khi sạch | timing mọi góc + DRC + antenna + DRV |
 | finish | giãn + nới dây (như `wire_opt` bản 45nm), decap rồi filler; còn lỗi timing/DRC thì gỡ filler, sửa, lấp lại | timing + DRC + antenna |
 | signoff | đo lại có SI; LVS, nguồn; báo cáo 3 góc; netlist, netlist PG, DEF, SPEF, SDF từng góc, SDC, GDS nếu có | tất cả ở trên + LVS |
 
-Góc SRAM đủ, không cần làm abstract: NDM SRAM của lab (`saed32_sram_lp.ndm`) có timing thật 8 góc (ss 0,75/0,95 V, ff 0,95/1,16 V, mỗi mức ở 125 °C và −40 °C); 4 góc flow dùng đều nằm trong đó. Không có tt nên góc tt mặc định tắt. NDM trường có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/rpt/` xem tay.
+Góc SRAM đủ, không cần làm abstract: NDM SRAM của lab (`saed32_sram_lp.ndm`) có timing thật 8 góc (ss 0,75/0,95 V, ff 0,95/1,16 V, mỗi mức ở 125 °C và −40 °C); 4 góc flow dùng đều nằm trong đó. Không có tt nên góc tt mặc định tắt. NDM trường có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/reports/<bước>/` xem tay.
 Nút chỉnh trong `config.sh`: `CORNERS` (mặc định 4 góc; `CORNERS="ss125 ffm40"` chạy nhanh hơn), `OPT_POWER=0` (tắt tối ưu công suất nếu chạy quá lâu), `V_TT` (mặc định `none`), `ANT_RULES`/`ANT_CELL`, `ECO_ROUNDS`, `NDR_WEIGHT=0` (tắt NDR nếu nghẽn), `CORE_UTIL`. Không có license DC Ultra thì `dc_syn` tự lùi về `compile -map_effort high`.
 
 Máy không bật được DC (`Fatal: Design Compiler is not enabled. (DCSH-1)`): `SYN=fc ./run_icc2.sh` tổng hợp bằng Fusion Compiler (`scripts/fc_syn.tcl`, SRAM lấy thẳng từ NDM nên có timing thật), ra cùng netlist cho ICC2. Không có license ICC2 thì thêm `PNR_SHELL=fc_shell`. `GDS_STD`/`GDS_SRAM` nhận nhiều file cách nhau dấu cách (EDK để 1 GDS mỗi macro SRAM).
@@ -47,7 +135,7 @@ Khảo sát server cho bản full chip (có vòng pad), chỉ đọc, vài phút
 | Pad | 39 vào `I1025_*`, 21 ra `D8I1025_*` (8 mA), mỗi cạnh thêm `VDD`/`VSS` (lõi) và `IOVDD`/`IOVSS`; 19 pad/cạnh xếp sát nhau ở giữa, 4 `CORNER`, filler `FILLER*` nếu tool nhận |
 | Điện áp | lõi 0,95 V (ss) / 1,16 V (ff) vì thư viện pad chỉ có các góc này; VDDIO 2,25 / 2,75 V |
 | Floorplan | lõi cách mép die `PAD_OFFSET=340` µm (pad 300 + 40 cho ring nguồn); hướng pad kiểm bằng vị trí chân PADIO so với chân vào lõi, sai thì lật cả cạnh, vẫn sai thì cổng chặn `fp` dừng |
-| Nguồn | lưới VDD/VSS kéo tới vòng pad (`stop: pad_ring`); cổng chặn chỉ trên VDD/VSS, VDDIO/VSSIO báo cáo riêng (`rpt/*_io.rpt`) |
+| Nguồn | lưới VDD/VSS kéo tới vòng pad (`stop: pad_ring`); cổng chặn chỉ trên VDD/VSS, VDDIO/VSSIO báo cáo riêng (`reports/pwr/*_io.rpt`) |
 
 Thứ tự pad từng cạnh ở `PAD_SIDES` (`scripts/common.tcl`); đổi cạnh của một cổng thì sửa cả biến thể `_EW`/`_NS` trong `rtl/gemm_chip32.v` (ICC2 báo lỗi nếu lệch). `EDK_IO` trống thì tự tìm `~/PDK_SYNOPSYS/*/*/SAED32_EDK/lib/io_std`. Chưa có: GDS của pad, bond pad/bump.
 
@@ -64,9 +152,11 @@ Chỉ `config.sh`. Đặt `SAED_REF` = thư mục gốc SAED32, nhận hai kiể
 
 ## Giả định chưa kiểm
 - Hành vi SRAM SAED32 (ghi khi CSB=0,WEB=0; giữ O khi CSB=1) lấy theo mô hình tự viết trong `tb/tb_ram32.sv`. Có model Verilog thật của SAED32 thì chạy lại tb với nó.
-- Góc SRAM: 4 góc mặc định có trong `saed32_sram_lp.ndm` (đã đọc). NDM cell chuẩn của trường chưa xem: thiếu góc nào thì ICC2 lấy góc gần nhất, xem `runs/rpt/init_pvt.rpt`. Đổi áp bằng `V_SS`, `V_FF`.
+- Góc SRAM: 4 góc mặc định có trong `saed32_sram_lp.ndm` (đã đọc). NDM cell chuẩn của trường chưa xem: thiếu góc nào thì ICC2 lấy góc gần nhất, xem `runs/reports/init/init_pvt.rpt`. Đổi áp bằng `V_SS`, `V_FF`.
+- Delay cổng vào/ra dùng chung một số (`IO_DELAY_FRAC`) cho cả setup lẫn hold, như bản 45nm: chưa phản ánh giao tiếp thật bên ngoài chip.
 - Không có `.db` SRAM công khai: DC coi SRAM là hộp đen (`rtl/sram_bbox.v`), timing tới/từ SRAM chỉ được tối ưu ở ICC2.
-- Các lệnh ICC2 chưa chạy trên tool thật: lệnh lệch version in `WARNING_TRY`, lệnh bắt buộc lỗi thì dừng có `ERROR_STOP`.
+- SRAM to hơn, chưa dùng: EDK `lib/sram_lp` có 35 loại (LEF, `.db`, GDS, Verilog), còn NDM đã đọc được chỉ có 6 loại nhỏ. Tính theo kích thước LEF, đổi sang `SRAMLP1RW256x128` (feature, 4 con), `SRAMLP1RW64x128` (weight, 8 con) và `SRAMLP2RW128x32` (accumulator, 64 con) thì còn 76 macro, 1,98 mm², so với 224 macro, 2,55 mm² hiện nay. Cần NDM cho ba loại này và sửa lớp bọc RAM; timing chưa kiểm.
+- Đã chạy trên Fusion Compiler W-2024.09 thật (21/12/2026): preflight, synth, init, fp, pwr. Từ place trở đi và cả nhánh DC/ICC2 mới chạy với tool giả: lệnh lệch version in `WARNING_TRY`, lệnh bắt buộc lỗi thì dừng có `ERROR_STOP`. Vì vậy chạy `smoke` trước bản lớn.
 
 ## Lấy thư viện (đã tìm trên Gitee/GitHub, 12/2026)
 | File | Nguồn |

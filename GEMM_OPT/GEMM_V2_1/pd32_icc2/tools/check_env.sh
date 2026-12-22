@@ -29,9 +29,11 @@ echo "== 3. Thư viện SAED32 (SAED_REF=$SAED_REF)"
 [ -d "$SAED_REF" ] && ok "SAED_REF có" || fail "không thấy SAED_REF: tìm bằng  find / -type d -name saed32_rvt.ndm 2>/dev/null  rồi đặt SAED_REF= thư mục chứa CLIBs/"
 for f in $NDM_STD; do need NDM_STD "$f"; done
 need NDM_SRAM "$NDM_SRAM"
-for f in $DB_SS; do need DB_SS "$f"; done
-[ "$(echo $DB_SS | wc -w)" -ge 1 ] || fail "DB_SS trống: cần saed32rvt_ss0p75v125c.db (repo GitHub Anilesh-Benjamin/saed32nm_edk)"
-if [ -n "$DB_SRAM" ]; then need DB_SRAM "$DB_SRAM"; else warn "DB_SRAM trống: DC coi SRAM là hộp đen (rtl/sram_bbox.v), ICC2 vẫn có timing SRAM từ NDM"; fi
+if [ "$SYN" != fc ]; then   # FC lấy timing thẳng từ NDM, không cần .db
+    for f in $DB_SS; do need DB_SS "$f"; done
+    [ "$(echo $DB_SS | wc -w)" -ge 1 ] || fail "DB_SS trống: cần saed32rvt_ss0p75v125c.db (repo GitHub Anilesh-Benjamin/saed32nm_edk)"
+    if [ -n "$DB_SRAM" ]; then need DB_SRAM "$DB_SRAM"; else warn "DB_SRAM trống: DC coi SRAM là hộp đen (rtl/sram_bbox.v), ICC2 vẫn có timing SRAM từ NDM"; fi
+fi
 if [ -n "$TECH_TF" ]; then need TECH_TF "$TECH_TF"; else warn "TECH_TF trống: dùng tech nhúng trong NDM (create_lib -use_technology_lib)"; fi
 need TLU_MAX "$TLU_MAX"; need TLU_MIN "$TLU_MIN"; need TLU_MAP "$TLU_MAP"
 if [ -n "$TLU_NOM" ]; then need TLU_NOM "$TLU_NOM"; else warn "TLU_NOM trống: góc tt dùng TLU+ Cmax"; fi
@@ -54,15 +56,20 @@ if [ "$CHIP" = 1 ]; then
 fi
 
 echo "== 4. Mã nguồn"
-for f in "$ROOT/rtl/gemm_ram_saed32.v" $([ "$CHIP" = 1 ] && echo "$ROOT/rtl/gemm_chip32.v") "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$ROOT/../pd45_chip/rtl/gemm_io.v" "$ROOT/../pd45_chip/rtl/PE.v"; do
+core=$ROOT/../pd45_chip/rtl/gemm_io.v
+[ "$SMOKE" = 1 ] && core=$ROOT/rtl/smoke_core.v
+for f in "$ROOT/rtl/gemm_ram_saed32.v" $([ "$CHIP" = 1 ] && echo "$ROOT/rtl/gemm_chip32.v") "$ROOT/../pd45_chip/rtl/GEMM_top.v" "$core" "$ROOT/../pd45_chip/rtl/PE.v"; do
     [ -s "$f" ] && ok "có $(basename "$f")" || fail "thiếu $f (cần pd32_icc2/ và pd45_chip/ cạnh nhau)"
 done
-crlf=$(find "$ROOT" -path '*/runs' -prune -o -type f \( -name '*.sh' -o -name '*.tcl' \) \
+crlf=$(find "$ROOT" -path '*/runs*' -prune -o -type f \( -name '*.sh' -o -name '*.tcl' \) \
        -exec sh -c 'for f; do [ "$(tr -dc "\r" < "$f" | wc -c)" -gt 0 ] && echo "$f"; done' _ {} +)
 [ -z "$crlf" ] && ok "không file nào dính CRLF" || fail "file dính CRLF, sửa: find pd32_icc2 -type f \\( -name '*.sh' -o -name '*.tcl' \\) -exec sed -i 's/\\r\$//' {} +"
 
 echo "== 5. Máy"
-mkdir -p "$ROOT/runs" 2>/dev/null && [ -w "$ROOT/runs" ] && ok "ghi được runs/" || fail "không ghi được $ROOT/runs"
+R=$ROOT/runs
+[ "$SMOKE" = 1 ] && R+=_smoke
+[ "$CHIP" = 1 ] && R+=_chip
+mkdir -p "$R" 2>/dev/null && [ -w "$R" ] && ok "ghi được $R/" || fail "không ghi được $R"
 free_g=$(df -Pk "$ROOT" | awk 'NR==2 {printf "%d", $4/1048576}')
 [ "${free_g:-0}" -ge 20 ] && ok "đĩa trống ${free_g} GB" || warn "đĩa trống ${free_g} GB (< 20 GB)"
 np=$(nproc 2>/dev/null || echo 1)

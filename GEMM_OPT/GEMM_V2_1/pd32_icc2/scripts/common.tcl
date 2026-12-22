@@ -4,8 +4,11 @@ set RTL45 [file normalize [file join $ROOT .. pd45_chip rtl]]
 proc env_or {k d} { if {[info exists ::env($k)] && $::env($k) ne ""} { return $::env($k) }; return $d }
 # CHIP=1: bản full chip có vòng pad (top gemm_chip, rtl/gemm_chip32.v), chạy riêng trong runs_chip/ để không đè kết quả lõi
 set CHIP [expr {[env_or CHIP 0] eq "1"}]
-set RUN  [file join $ROOT [expr {$CHIP ? "runs_chip" : "runs"}]]
-foreach d {out rpt log gate lib} { file mkdir [file join $RUN $d] }
+set SMOKE [expr {[env_or SMOKE 0] eq "1"}]
+set RUN [file join $ROOT runs[expr {$SMOKE ? "_smoke" : ""}][expr {$CHIP ? "_chip" : ""}]]
+foreach d {out log gate lib reports} { file mkdir [file join $RUN $d] }
+# sweep (tools/sweep.sh đặt RUN_TAG): hậu tố cho block, report, gate, netlist để không đè chuỗi chính
+set SFX [env_or SFX ""]
 set TOP [expr {$CHIP ? "gemm_chip" : "gemm_io"}]
 set PERIOD [env_or CLK_PERIOD 10.0]
 set CORES  [env_or CORES 8]
@@ -16,23 +19,58 @@ proc try_cmd {cmd} {
     return 1
 }
 proc banner {s} { puts "\n==================== $s ====================\n" }
-# cổng chặn: FAIL thì thoát mã 3, run_icc2.sh dừng ngay
-proc gate {stage ok why} {
-    global RUN
-    set f [open [file join $RUN gate $stage.txt] w]
-    puts $f [expr {$ok ? "PASS" : "FAIL"}]; puts $f $why; close $f
-    puts "GATE $stage: [expr {$ok ? {PASS} : {FAIL}}] $why"
-    if {!$ok} { exit 3 }
+# report của mỗi bước: runs/reports/<bước>[hậu tố sweep]/
+proc rdir {step} { set d [file join $::RUN reports $step$::SFX]; file mkdir $d; return $d }
+# số thực đầu tiên khớp nhóm 1 của regexp trong file; -1 nếu không có (version khác in khác)
+proc val_in {file re} {
+    if {![file exists $file]} { return -1 }
+    set f [open $file]; set t [read $f]; close $f
+    if {[regexp -- $re $t -> v]} { return $v }
+    return -1
 }
+# QoR: mỗi bước ghi số đo bằng qor, gate in 1 dòng "QOR ..." và thêm 1 hàng vào runs/qor.csv
+set QOR_KEYS {wns tns nvp whs util cells area overflow drc float}
+proc qor {step args} { foreach {k v} $args { set ::QOR($step,$k) $v } }
+proc qor_out {step status} {
+    set tag [string map {, ;} [env_or RUN_TAG [env_or LABEL main]]]
+    if {[catch {clock format [clock seconds] -format {%Y-%m-%d %H:%M}} now]} { set now [clock seconds] }
+    set row [list $now $step $tag $status]
+    set txt {}
+    foreach k $::QOR_KEYS {
+        set v [expr {[info exists ::QOR($step,$k)] ? $::QOR($step,$k) : ""}]
+        lappend row $v
+        if {$v ne ""} { lappend txt "$k=$v" }
+    }
+    set csv [file join $::RUN qor.csv]
+    set new [expr {![file exists $csv]}]
+    set f [open $csv a]
+    if {$new} { puts $f [join [concat time step tag status $::QOR_KEYS] ,] }
+    puts $f [join $row ,]; close $f
+    puts "QOR $step \[$status\] [join $txt {  }]   (tag=$tag)"
+}
+# cổng chặn: FAIL thì lưu block rồi thoát mã 3 (muốn đi tiếp: gọi thẳng bước sau, khỏi làm lại). Ngưỡng: GATE_* trong config.sh; GATE_STOP=0: chỉ báo
+proc gate {stage ok why} {
+    global RUN SFX
+    set f [open [file join $RUN gate $stage$SFX.txt] w]
+    puts $f [expr {$ok ? "PASS" : "FAIL"}]; puts $f $why; close $f
+    qor_out $stage [expr {$ok ? "PASS" : "FAIL"}]
+    puts "GATE $stage: [expr {$ok ? {PASS} : {FAIL}}] $why"
+    if {!$ok && [env_or GATE_STOP 1]} {
+        if {[llength [info procs snap]] && [catch {snap $stage} e]} { puts "ERROR_STOP: bước $stage chưa đạt và cũng không lưu được block: $e"; exit 2 }
+        exit 3
+    }
+}
+# ngưỡng "không quá" của gate: giá trị -1 (không đo được) không chặn, đã in WARNING trong log
+proc within {v max} { return [expr {$v < 0 || $v <= $max}] }
 
 # ràng buộc giống bản 45nm (chip_common.tcl), cổng reset ở lõi tên rst_n_async
 proc gen_sdc {path} {
     global PERIOD
-    set io [format %.3f [expr {$PERIOD * 0.30}]]
+    set io [format %.3f [expr {$PERIOD * [env_or IO_DELAY_FRAC 0.30]}]]
     set f [open $path w]
     puts $f "create_clock -name clk -period $PERIOD \[get_ports clk\]"
-    puts $f "set_clock_uncertainty -setup 0.25 \[get_clocks clk\]"
-    puts $f "set_clock_uncertainty -hold  0.25 \[get_clocks clk\]"
+    puts $f "set_clock_uncertainty -setup [env_or CLK_UNC 0.25] \[get_clocks clk\]"
+    puts $f "set_clock_uncertainty -hold  [env_or CLK_UNC_HOLD 0.25] \[get_clocks clk\]"
     puts $f "set_clock_transition 0.15 \[get_clocks clk\]"
     puts $f "set_max_fanout 16 \[current_design\]"
     # OCV như bản 45nm (chip_common.tcl): đường sớm nhanh hơn 5 %, đường muộn chậm hơn 5 %
@@ -45,7 +83,20 @@ proc gen_sdc {path} {
     close $f
 }
 # 224 macro: 96 SRAMLP1RW64x32 (feature 4 x 16, weight 4 x 8) + 128 SRAMLP2RW128x16 (accumulator 16 x 8)
-set N_SRAM 224
+set N_SRAM [expr {$SMOKE ? 16 : 224}]
+
+proc rtl_files {{bbox 0}} {
+    global ROOT RTL45 CHIP SMOKE
+    set rtl [list [file join $ROOT rtl gemm_ram_saed32.v]]
+    if {$bbox} { lappend rtl [file join $ROOT rtl sram_bbox.v] }
+    if {$CHIP} { lappend rtl [file join $ROOT rtl gemm_chip32.v] }
+    foreach f [lsort [glob [file join $RTL45 *.v] [file join $RTL45 *.sv]]] {
+        if {[file tail $f] eq "gemm_chip.v" || ($SMOKE && [file tail $f] eq "gemm_io.v")} continue
+        lappend rtl $f
+    }
+    if {$SMOKE} { lappend rtl [file join $ROOT rtl smoke_core.v] }
+    return $rtl
+}
 
 # ---- thư viện và nguồn dùng chung cho fc_syn.tcl và icc2_pnr.tcl
 proc pad_ndm {} { return [file join $::RUN lib saed32_io_wb.ndm] }   ;# bước padlib tạo (scripts/pad_lib.tcl)
@@ -94,3 +145,11 @@ set PAD_SIDES [dict create \
                                in_ready out_valid out_sel out_last irq {out_data[15]}]] \
     bottom [with_power [bits out_data 0 14]]]
 set N_PAD 60
+# VT_DONT_USE: cấm loại cell (vd "*/*_LVT": bỏ LVT để giảm rò). Gọi ở tổng hợp và init PnR
+proc vt_dont_use {} {
+    foreach p [env_or VT_DONT_USE ""] {
+        set c [get_lib_cells -quiet $p]
+        if {[llength [info commands set_lib_cell_purpose]]} { try_cmd {set_lib_cell_purpose -include none $c}   ;# FC/ICC2
+        } else { try_cmd {set_dont_use $c} }
+    }
+}

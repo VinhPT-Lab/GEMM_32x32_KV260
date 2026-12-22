@@ -1,0 +1,29 @@
+# Nhật ký thay đổi và QoR (pd32_icc2, lõi gemm_io, SAED32, FC W-2024.09, 100 MHz)
+
+Mỗi lần đổi: đổi gì, ở bước nào, QoR trước / sau, nguyên nhân gốc. Số chi tiết: `runs/qor.csv` trên máy chạy.
+
+## 01 synth
+| Ngày | Thay đổi | QoR | Ghi chú |
+|---|---|---|---|
+| 2026-12-21 | FC `compile_fusion -to logic_opto`, 4 góc ở PnR | 251.186 cell, 3,87 mm² trước tối ưu; WNS −9706 ns | WNS vô nghĩa: logic_opto chưa chèn buffer (fanout 5367 ns trên `rsel_reg[0]/QN`). Không chặn ở synth |
+
+## 02 floorplan (fp + pwr)
+| Ngày | Thay đổi | floating SRAM (VDD+VSS) | DRC lưới nguồn | PGR-599 | Nguyên nhân gốc |
+|---|---|---|---|---|---|
+| 2026-12-21 | lưới M8/M9 pitch 30, nối thẳng chân SRAM | 172+22 = 194 | 4.862.476 | 19.189 | rail M1 vẽ đè SRAM; chân SRAM là ô 0,3 µm trên M5, chồng via từ M8/M9 lỗi |
+| 2026-12-21 | theo `pns.tcl` lab: M7/M8, dải M2, ring M5/M6 quanh SRAM, scattered_pin M5/M4, rail chặn qua SRAM, keepout 2 → 3 µm | 84+29 = 113 | 5.067.474 | 17.492 | DRC gần như toàn bộ là CO/M1 của cell chuẩn chưa đặt, chồng ở gốc toạ độ (không phải lưới) |
+| 2026-12-21 | `check_pg_drc -ignore_std_cells` | 113 | 81.378 | 17.492 | M2..M5 (11.648 / 8.768 / 9.624 / 41.613) trùng khít lần đầu dù lưới khác hẳn: có thể lỗi sẵn trong frame SRAM |
+| 2026-12-22 | cấm xoay SRAM 90°; thử lần lượt 5 cách nối chân; DRC chỉ tính phần tăng thêm | chưa chạy | chưa chạy | chưa chạy | log 21/12: cả 224 SRAM đều có chân lỗi; 2/2 SRAM xem được toạ độ có chân xếp thành cột dọc, bước 0,9 µm, tức bị xoay 90°. Chân M5 ở mép trên phải ra bằng M4 dọc; xoay rồi thì phải ra bằng chính M5 nên vướng khoảng cách. Script mẫu cùng macro để 40/40 SRAM ở R0. Chưa chứng minh mọi chân lỗi đều thuộc SRAM bị xoay |
+
+## 03 place, 04 cts, 05 route, 06 signoff
+Chưa chạy. Sửa trước khi chạy (2026-12-22, thử bằng tool giả):
+| Bước | Lỗi tìm thấy trong script | Sửa |
+|---|---|---|
+| pwr | 21/12 còn 2.257 + 3.146 đoạn dây nguồn treo; nghi là rail trong khe hẹp giữa hai SRAM, nơi không có dải M2 đi qua | thêm dải M4 trong khe như lab, kiểm cell treo nguồn ngay sau place |
+| pwr | không gỡ được dây của cách nối trước thì dừng cả bước dù đã có cách tốt; DRC do ring gây ở mép SRAM bị coi là lỗi có sẵn | giữ cách đang có; tách DRC theo vị trí, chỉ lỗi nằm trọn trong SRAM (M1 tới M5) mới là có sẵn |
+| place | `check_legality` đọc sai mẫu, luôn ra −1 | đọc cột cell dời được của dòng TOTAL |
+| route | net hở không được cộng vào DRC; `report_constraints -max_fanout` không có trong FC | cộng net hở; bỏ option, đối chiếu `report_qor` |
+| finish | decap không bao giờ được chèn (tên `DCAP_RVT` không có số); gỡ filler lỗi xong để lại chỗ hở | sửa hàm xếp cỡ; decap, gỡ lỗi, rồi mới SHFILL |
+| signoff | LVS đọc nhầm mẫu (−1), nguồn đếm cả dây treo, antenna mất luật khi mở phiên mới; góc không có path hoặc file xuất hỏng vẫn PASS; sweep signoff đè file chính | sửa mẫu đọc, chỉ đếm cell/SRAM/pad treo, nạp lại luật; chặn khi thiếu path hoặc thiếu file; sweep xuất thư mục riêng |
+| mọi bước | gate FAIL là mất kết quả bước đó; chạy lại place rồi gọi signoff, hoặc lưu block hỏng (đầy đĩa), thì dùng nhầm block cũ | lưu block trước khi dừng; block cũ hay lưu hỏng thì báo lỗi |
+| fp (`CHIP=1`) | pad nguồn tạo sau khi nối nguồn nên chưa nối VDD/VSS | nối lại sau khi dựng vòng pad |

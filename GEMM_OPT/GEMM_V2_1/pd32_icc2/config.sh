@@ -37,7 +37,10 @@ export GDS_MAP=${GDS_MAP:-}
 # --- bản full chip có vòng pad (CHIP=1 ./run_icc2.sh): kết quả riêng trong runs_chip/, bản lõi trong runs/ giữ nguyên
 # pad wire-bond lấy từ EDK (thư mục lib/io_std có lef/ và db_nldm/). Trống: thử ~/PDK_SYNOPSYS rồi tìm trong $HOME
 export CHIP=${CHIP:-0}
+export SMOKE=${SMOKE:-0}
+export GATE_STOP=${GATE_STOP:-$((1-SMOKE))} # 1: gate FAIL thì dừng (block vẫn lưu); 0: chỉ báo rồi chạy tiếp
 if [ "$CHIP" = 1 ]; then
+    [ "$SMOKE" = 1 ] && export PAD_OFFSET=${PAD_OFFSET:-450}
     [ -n "$EDK_IO" ] || EDK_IO=$(pick "$HOME" 'PDK_SYNOPSYS/*/*/SAED32_EDK/lib/io_std' '*/*/*/SAED32_EDK/lib/io_std')
     if [ -z "$EDK_IO" ]; then
         EDK_IO=$(find "$HOME" -maxdepth 9 -type f -name saed32_io_wb_all.lef -not -path "*/Trash/*" 2>/dev/null | head -1)
@@ -67,3 +70,41 @@ export CORNERS=${CORNERS:-"ss125 ssm40 ffm40 ff125"}
 export OPT_POWER=${OPT_POWER:-1}           # 1: CCD + tối ưu công suất/diện tích ở place/cts/route; 0: tắt phần công suất
 export ECO_ROUNDS=${ECO_ROUNDS:-3}        # vòng ECO tối đa sau route
 export NDR_WEIGHT=${NDR_WEIGHT:-1}        # 1: dây weight đi lớp trên, rộng + giãn x2 (như bản 45nm); 0: tắt nếu nghẽn
+
+# ======== knob tối ưu theo bước (giải thích + giá trị nên thử: README "Knob theo bước"). Sweep: tools/sweep.sh
+# 01 synth
+export CLK_UNC=${CLK_UNC:-0.25}            # biên setup (ns) khi tổng hợp/place; CTS xong vẫn giữ
+export CLK_UNC_HOLD=${CLK_UNC_HOLD:-0.25}  # biên hold trước CTS (sau CTS dùng CTS_HOLD_UNC)
+export IO_DELAY_FRAC=${IO_DELAY_FRAC:-0.30} # input/output delay = phần của chu kỳ
+export SYN_TO=${SYN_TO:-logic_opto}        # logic_opto (nhanh, chưa buffer) | initial_opto (có buffer, WNS tin được)
+export VT_DONT_USE=${VT_DONT_USE:-}        # vd "*/*_LVT": cấm LVT (rò ít hơn, chậm hơn). Trống: dùng cả rvt/hvt/lvt
+# 02 floorplan: CORE_UTIL ở trên
+export SRAM_KEEPOUT=${SRAM_KEEPOUT:-3}     # um quanh mỗi SRAM (ring nguồn M5/M6 cần ~2,4)
+export SRAM_ORIENT=${SRAM_ORIENT:-"R0 R180 MX MY"} # giữ hướng poly của SRAM
+export PG_PIN_RECIPE=${PG_PIN_RECIPE:-}    # cách nối chân nguồn SRAM; trống: thử lần lượt m54 m56 m54_via m56_via m56_w025 m56_force, giữ cách tốt nhất
+export PG_CHANNEL=${PG_CHANNEL:-1}         # 1: dải M4 dọc trong khe giữa các SRAM (như lab) để rail trong khe có nguồn; 0: tắt
+# 03 place
+export PLACE_EFFORT=${PLACE_EFFORT:-high}  # medium | high
+export PLACE_MAX_UTIL=${PLACE_MAX_UTIL:-0.85} # mật độ tối đa vùng nghẽn khi place
+export MAX_NET_LEN=${MAX_NET_LEN:-400}     # um, dây dài hơn bị chèn buffer
+# 04 cts
+export CTS_SKEW=${CTS_SKEW:-0.15}          # ns lệch clock mục tiêu
+export CTS_MAX_FANOUT=${CTS_MAX_FANOUT:-24}
+export CTS_MAXTRAN=${CTS_MAXTRAN:-}        # ns slew tối đa trên cây clock; trống: theo thư viện
+export CTS_HOLD_UNC=${CTS_HOLD_UNC:-0.10}  # biên hold sau CTS
+# 05 route
+export ROUTE_ITERS=${ROUTE_ITERS:-40}      # vòng detail route tối đa
+export REDUNDANT_VIA=${REDUNDANT_VIA:-medium} # low | medium | high: via đôi (bền hơn, có thể thêm DRC)
+export QOR_MAX_PATHS=${QOR_MAX_PATHS:-10000}  # số path vi phạm tối đa đếm vào TNS/NVP
+
+# ======== cổng chặn (gate): không đạt thì lưu block rồi dừng ở bước đó. Số không đọc được (-1) không chặn, trừ signoff
+export GATE_SYN_WNS_MIN=${GATE_SYN_WNS_MIN:-}   # trống: không chặn (SYN_TO=logic_opto chưa có buffer)
+export GATE_FP_UTIL_MAX=${GATE_FP_UTIL_MAX:-0.80}
+export GATE_PWR_FLOAT_MAX=${GATE_PWR_FLOAT_MAX:-0} # SRAM/pad chưa nối nguồn (đếm theo net)
+export GATE_PWR_DRC_MAX=${GATE_PWR_DRC_MAX:-0} # DRC lưới nguồn tăng thêm so với trước khi vẽ
+export GATE_PLACE_WNS_MIN=${GATE_PLACE_WNS_MIN:--0.5} # ns, setup ss sau place
+export GATE_CONG_MAX=${GATE_CONG_MAX:-1.0}      # % ô global route tràn sau place
+export GATE_CTS_WNS_MIN=${GATE_CTS_WNS_MIN:--0.3}
+export GATE_WNS_MIN=${GATE_WNS_MIN:-0}          # setup ở route/finish/signoff
+export GATE_WHS_MIN=${GATE_WHS_MIN:-0}          # hold ở route/finish/signoff
+export GATE_DRC_MAX=${GATE_DRC_MAX:-0}          # DRC dây tín hiệu ở route/finish/signoff

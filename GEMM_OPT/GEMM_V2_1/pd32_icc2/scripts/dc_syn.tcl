@@ -13,17 +13,12 @@ set_app_var hdlin_enable_hier_map true
 try_cmd {set_app_var compile_seqmap_propagate_constants false}
 
 define_design_lib WORK -path [file join $RUN work]
-# gemm_chip.v (pad 45nm) không dùng; PE dùng bản nhân thường (MAC_MODEL), không DSP48E2
-set rtl [list [file join $ROOT rtl gemm_ram_saed32.v]]
-if {$SRAM_DB eq ""} { lappend rtl [file join $ROOT rtl sram_bbox.v] }
-foreach f [lsort [glob [file join $RTL45 *.v] [file join $RTL45 *.sv]]] {
-    if {[file tail $f] ne "gemm_chip.v"} { lappend rtl $f }
-}
+set rtl [rtl_files [expr {$SRAM_DB eq ""}]]
 if {![analyze -format sverilog -define MAC_MODEL $rtl]} { puts "ERROR_STOP: analyze lỗi"; exit 2 }
 if {![elaborate $TOP]} { puts "ERROR_STOP: elaborate lỗi"; exit 2 }
 current_design $TOP
 if {![link]} { puts "ERROR_STOP: link lỗi (thiếu .db SRAM?)"; exit 2 }
-check_design > [file join $RUN rpt syn_check_design.rpt]
+try_cmd {check_design > [file join [rdir synth] syn_check_design.rpt]}
 
 set srams [get_cells -hier -filter "ref_name =~ SRAMLP*"]
 set n [sizeof_collection $srams]
@@ -36,6 +31,7 @@ gen_sdc [file join $RUN out input.sdc]
 source [file join $RUN out input.sdc]
 
 # lever diện tích + leakage: đa ngưỡng (rvt/hvt/lvt trong target_library), clock gating, ultra
+vt_dont_use
 set_max_area 0
 try_cmd {set_leakage_optimization true}
 # như Genus bản 45nm: clock gating từ 4 flip-flop; netlist không có assign (chèn buffer), hằng số qua cell TIE
@@ -49,11 +45,11 @@ if {![compile_ultra -gate_clock -no_autoungroup]} {
 } else { try_cmd {compile_ultra -incremental -gate_clock} }
 
 change_names -rules verilog -hierarchy
-set R [file join $RUN rpt]
-report_qor                      > $R/syn_qor.rpt
-report_timing -max_paths 10     > $R/syn_timing.rpt
-report_area -hierarchy          > $R/syn_area.rpt
-report_power                    > $R/syn_power.rpt
+set R [rdir synth]
+try_cmd {report_qor                      > $R/syn_qor.rpt}
+try_cmd {report_timing -max_paths 10     > $R/syn_timing.rpt}
+try_cmd {report_area -hierarchy          > $R/syn_area.rpt}
+try_cmd {report_power                    > $R/syn_power.rpt}
 try_cmd {report_clock_gating    > $R/syn_clock_gating.rpt}
 try_cmd {report_threshold_voltage_group > $R/syn_vt.rpt}
 set NET [file join $RUN out $TOP.v]
@@ -67,7 +63,7 @@ if {$SRAM_DB eq ""} {
     set f [open $NET w]; puts -nonewline $f $t; close $f
     if {$k != 2} { puts "ERROR_STOP: không xoá được 2 module hộp đen SRAM khỏi netlist ($k)"; exit 2 }
 }
-write_sdc [file join $RUN out $TOP.sdc]
+try_cmd {write_sdc [file join $RUN out $TOP.sdc]}
 set wns [get_attribute [get_timing_paths -delay_type max -max_paths 1] slack]
 puts "SYN WNS=$wns"
 puts "DC DONE"
