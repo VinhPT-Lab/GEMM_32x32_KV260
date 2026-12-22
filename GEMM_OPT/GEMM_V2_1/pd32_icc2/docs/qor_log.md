@@ -6,6 +6,7 @@ Mỗi lần đổi: đổi gì, ở bước nào, QoR trước / sau, nguyên nh
 | Ngày | Thay đổi | QoR | Ghi chú |
 |---|---|---|---|
 | 2026-12-21 | FC `compile_fusion -to logic_opto`, 4 góc ở PnR | 251.186 cell, 3,87 mm² trước tối ưu; WNS −9706 ns | WNS vô nghĩa: logic_opto chưa chèn buffer (fanout 5367 ns trên `rsel_reg[0]/QN`). Không chặn ở synth |
+| 2026-12-22 | 76 SRAM (`lib/sram`), cùng cách tổng hợp | 249.322 cell, 3,19 mm² (cell chuẩn 1,32 + SRAM 1,87); WNS −5827 ns | Diện tích −18%, gần như toàn bộ nhờ SRAM. WNS vẫn vô nghĩa vì chưa chèn buffer |
 
 ## 02 floorplan (fp + pwr)
 | Ngày | Thay đổi | floating SRAM (VDD+VSS) | DRC lưới nguồn | PGR-599 | Nguyên nhân gốc |
@@ -16,9 +17,19 @@ Mỗi lần đổi: đổi gì, ở bước nào, QoR trước / sau, nguyên nh
 | 2026-12-22 | cấm xoay SRAM 90°; thử lần lượt 5 cách nối chân; DRC chỉ tính phần tăng thêm | chưa chạy | chưa chạy | chưa chạy | log 21/12: cả 224 SRAM đều có chân lỗi; 2/2 SRAM xem được toạ độ có chân xếp thành cột dọc, bước 0,9 µm, tức bị xoay 90°. Chân M5 ở mép trên phải ra bằng M4 dọc; xoay rồi thì phải ra bằng chính M5 nên vướng khoảng cách. Script mẫu cùng macro để 40/40 SRAM ở R0. Chưa chứng minh mọi chân lỗi đều thuộc SRAM bị xoay |
 | 2026-12-22 | 224 SRAM nhỏ → 76 SRAM to (`SRAM_SET=big`), NDM tự tạo từ LEF + `.db` của EDK | chưa chạy | chưa chạy | chưa chạy | 224 con chiếm 2,55 mm², con nào cũng phải nối nguồn riêng. 76 con còn 1,98 mm² (−22%), die ước tính 5,64 → 4,82 mm² (−15%) |
 | 2026-12-22 | bộ `big` lấy SRAM từ `lib/sram` thay `lib/sram_lp`, lõi chạy 0,95 V (ss) / 1,16 V (ff) | chưa chạy | chưa chạy | chưa chạy | `.db` của `sram_lp` thiếu chân ngủ SD/DS/LS mà LEF có: `icc2_lm_shell` báo NDM-031, không tạo được NDM. `lib/sram` không có chân ngủ và VDDL, tạo được NDM; SRAM 1,98 → 1,87 mm², die ước tính 4,82 → 4,65 mm². Đổi lại, công suất không so trực tiếp với bộ 224 được |
+| 2026-12-22 | **chạy thật bản 76 SRAM**, chọn cách nối `m56` | **0** | **0** | 11.703 | SRAM không xoay và ít chân hơn nên nối được. Còn 1.186 đoạn dây treo, xem dòng dưới. PGR-599 còn nhiều vì một phần chân trong mỗi SRAM chưa nối, SRAM vẫn có nguồn qua các chân khác; sụt áp chưa phân tích |
+| 2026-12-22 | gỡ rail M1 cụt + cấm đặt cell ở đó; thêm luật via nối lưới M7/M8 vào vòng lõi | chưa chạy lại | chưa chạy lại | chưa chạy lại | Trên bản thử nhỏ (tool thật): dây treo 380 → 0, DRC 0. Hai nguyên nhân: rail trong khe hẹp không có dải M2 đi qua; vòng lõi M8/M9 rời hẳn khỏi lưới vì luật via riêng không nêu tên nó. Gate `pwr` giờ chặn cả dây treo |
 
-## 03 place, 04 cts, 05 route, 06 signoff
-Chưa chạy. Sửa trước khi chạy (2026-12-22, thử bằng tool giả):
+## Bản thử nhỏ `smoke` trên tool thật (2026-12-22, 10 SRAM, 2.697 cell, 0,63 mm²)
+Mọi bước chạy tới cuối (`SMOKE_OK`): setup +3,35 ns, hold +0,0005 ns, DRC 0, antenna 0. Signoff FAIL ở ba mục dưới. Cột "sau sửa" đo trên tool thật ở bước place, sau khi lấp filler; chưa chạy lại tới signoff.
+| Lỗi | Trước | Sau sửa | Nguyên nhân gốc | Sửa |
+|---|---|---|---|---|
+| DRV (4 góc) | 1.972 chân SRAM + 4 chân khác ở place | 0 + 4 | `lib/sram` cho mỗi chân ra tải tối đa 25 fF, dây ra dài tới 718 µm; `place_opt` không tự sửa (còn 1.952) | đặt sẵn một buffer cạnh mỗi chân ra SRAM trước `place_opt`. Đổi lại thêm một cell mỗi chân và trễ của buffer đó |
+| Cell treo nguồn, LVS | 182 cell; LVS 372 | 0 cell, 0 dây treo; LVS chưa đo lại | filler nằm trên rail cụt; vòng lõi rời lưới | hai cách sửa ở mục 02 |
+| Decap | 0 cell | vẫn 0 | thư viện ghi `DCAP` là `end_cap`, `create_stdcell_fillers` chỉ nhận `filler` và FC không cho đổi (ATTR-25) | chưa có cách: flow bỏ bước decap, in cảnh báo, chỉ lấp SHFILL |
+
+## 03 place, 04 cts, 05 route, 06 signoff (bản 76 SRAM)
+Chưa chạy trên tool thật. Lỗi script đã sửa trước khi chạy (2026-12-22, thử bằng tool giả):
 | Bước | Lỗi tìm thấy trong script | Sửa |
 |---|---|---|
 | pwr | 21/12 còn 2.257 + 3.146 đoạn dây nguồn treo; nghi là rail trong khe hẹp giữa hai SRAM, nơi không có dải M2 đi qua | thêm dải M4 trong khe như lab, kiểm cell treo nguồn ngay sau place |

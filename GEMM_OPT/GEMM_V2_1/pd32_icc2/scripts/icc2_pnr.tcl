@@ -377,6 +377,22 @@ proc channel_straps {base dr0} {
     puts "PWR khe SRAM: dây treo $w0 -> [float_wires]"
     return [list $dr $kinds]
 }
+# Khe hẹp cạnh SRAM không có dải M2 nào chạm được lưới: rail M1 ở đó không có nguồn, filler lấp vào thành cell treo (LVS cũng đếm).
+# Gỡ rail đó, cấm đặt cell ở hai hàng kề nó (1,6 um mỗi bên, dưới một hàng cell 1,672 um). Đã chạy trên FC W-2024.09: treo 380 -> 0.
+proc drop_rails {} {
+    redirect $::R/pwr_connectivity_rail.rpt {set ::PGF [check_pg_connectivity -nets {VDD VSS}]}
+    set n 0; set area 0
+    foreach_in_collection s $::PGF {
+        if {[get_attribute $s object_class] ne "shape" || [get_attribute $s layer_name] ni {M1 M5}} continue
+        if {[get_attribute $s layer_name] eq "M1"} {
+            lassign [get_attribute $s bbox] ll ur; lassign $ll x0 y0; lassign $ur x1 y1
+            create_placement_blockage -type hard -boundary [list [list $x0 [expr {$y0-1.6}]] [list $x1 [expr {$y1+1.6}]]]
+            incr n; set area [expr {$area+($x1-$x0)*1.672}]
+        }
+        remove_shapes -force $s
+    }
+    puts "PWR rail cụt: gỡ $n đoạn M1, cấm đặt cell khoảng [format %.4f [expr {$area/1e6}]] mm2"
+}
 # Nối chân nguồn SRAM (ô 0,3 um trên M5) vào ring theo một cách, thay dây của cách trước, rồi đo
 # -> {SRAM treo, DRC mới, số chân không nối được (PGR-599), loại DRC mới}
 #   m54: lên bằng M4 (như lab)   m56: lên bằng M6   *_via: bỏ kiểm DRC ở via   w025: dây 0,25 um   force: bỏ kiểm DRC
@@ -502,8 +518,10 @@ proc st_pwr {} {
     create_pg_mesh_pattern m2_pat -layers {
         {{vertical_layer: M2}{track_alignment: track}{width: 0.44 0.192 0.192}{spacing: 2.724 3.456}{pitch: 9.728}{offset: 1.216}{trim: true}}}
     set_pg_strategy m2_st -core -pattern {{pattern: m2_pat}{nets: {VDD VSS}}} -blockage $mk
+    # đã đặt luật via riêng thì chỗ không nêu tên sẽ không có via: thiếu dòng thứ hai, vòng lõi M8/M9 đứng rời khỏi lưới
     set_pg_strategy_via_rule via_m2_m7 -via_rule {
-        {{{strategies: {m2_st}}{layers: {M2}}} {{strategies: {mesh_st}}{layers: {M7}}} {via_master: {default}}}}
+        {{{strategies: {m2_st}}{layers: {M2}}} {{strategies: {mesh_st}}{layers: {M7}}} {via_master: {default}}}
+        {{{strategies: {mesh_st}}{layers: {M7 M8}}}{existing: {ring}}{via_master: {default}}}}
     compile_pg -strategies {mesh_st m2_st} -via_rule via_m2_m7
     # ring M5/M6 quanh từng SRAM, nối xuống từ lưới đã có
     create_pg_ring_pattern sram_ring -horizontal_layer M5 -horizontal_width {1} -vertical_layer M6 -vertical_width {1} -corner_bridge false
@@ -542,19 +560,23 @@ proc st_pwr {} {
     if {$::PIN_ON ne $best} { set res [sram_pins $best $base] }
     lassign $res fl dr pg kinds
     if {[env_or PG_CHANNEL 1] && ![try_cmd {lassign [channel_straps $base $dr] dr kinds}]} { lassign [pg_drc $::R/pwr_drc.rpt $base] dr - kinds }
+    try_cmd {drop_rails}
+    redirect $::R/pwr_connectivity.rpt {check_pg_connectivity -nets {VDD VSS}}
     # VDDIO/VSSIO nối qua rail các pad kề nhau, chỉ báo cáo; gate tính SRAM và pad trên VDD/VSS (cell chuẩn chưa đặt nên luôn treo ở đây)
     if {$::CHIP} { try_cmd {redirect $::R/pwr_connectivity_io.rpt {check_pg_connectivity -nets {VDDIO VSSIO}}} }
     set conn $::R/pwr_connectivity.rpt
     set fl [num_in $conn {Number of floating hard macros:\s*(\d+)}]   ;# đọc lại: dải khe vẽ sau khi đo
     set pads [num_in $conn {Number of floating I/O pads:\s*(\d+)}]
     if {$pads > 0} { set fl [expr {max(0,$fl)+$pads}] }
-    puts "PWR chọn $best: floating=$fl drc=$dr chân lỗi=$pg, dây treo=[num_in $conn {Number of floating wires:\s*(\d+)}] (-1 = không đọc được số, xem reports/pwr/)"
+    set fw [num_in $conn {Number of floating wires:\s*(\d+)}]
+    puts "PWR chọn $best: floating=$fl drc=$dr chân lỗi=$pg, dây treo=$fw (-1 = không đọc được số, xem reports/pwr/)"
     if {$dr >= 0 || $out} { set dr [expr {max($dr,0)+$out}] }
     qor pwr drc $dr float $fl
     set fm [env_or GATE_PWR_FLOAT_MAX 0]; set dm [env_or GATE_PWR_DRC_MAX 0]
-    set ok [expr {[within $fl $fm] && [within $dr $dm] && ($dr >= 0 || $best ne "m56_force")}]   ;# vẽ bỏ kiểm DRC thì phải đo được DRC
+    # dây treo tính cả vòng lõi rời lưới; LVS ở signoff cũng đếm, biết ở đây sớm hơn nhiều giờ
+    set ok [expr {[within $fl $fm] && [within $dr $dm] && $fw <= 0 && ($dr >= 0 || $best ne "m56_force")}]   ;# vẽ bỏ kiểm DRC thì phải đo được DRC
     if {!$ok} { try_cmd {redirect $::R/pg_probe.txt {pg_probe $::R/pwr_$best.log}} }
-    gate pwr $ok "cách $best: SRAM/pad treo=$fl (<= $fm), DRC mới=$dr (<= $dm)[expr {$out ? " gồm $out lỗi của lưới ngoài SRAM" : ""}][expr {$kinds eq "" ? "" : ": $kinds"}], có sẵn=$bg, chân chưa nối=$pg"
+    gate pwr $ok "cách $best: SRAM/pad treo=$fl (<= $fm), dây treo=$fw, DRC mới=$dr (<= $dm)[expr {$out ? " gồm $out lỗi của lưới ngoài SRAM" : ""}][expr {$kinds eq "" ? "" : ": $kinds"}], có sẵn=$bg, chân chưa nối=$pg"
 }
 
 # mức tối ưu (OPT_POWER=0 tắt phần công suất nếu chạy quá lâu). Tên option lệch version: WARNING_TRY rồi đi tiếp
@@ -569,7 +591,7 @@ proc opt_options {stage} {
             set effort [env_or PLACE_EFFORT high]
             lappend o place_opt.final_place.effort $effort place_opt.place.congestion_effort $effort opt.timing.effort high
         }
-        clock_opt { lappend o clock_opt.hold.effort high clock_opt.place.effort high clock_opt.place.congestion_effort high }
+        clock_opt { lappend o clock_opt.place.effort high clock_opt.place.congestion_effort high }
     }
     foreach {n v} $o { try_cmd [list set_app_options -name $n -value $v] }
 }
@@ -585,7 +607,34 @@ proc weight_nets {} {
     # FC có thể đã xoá biên module PE.
     return [get_nets -hier -quiet {*i_weight_matrix* *weights*}]
 }
+# lib/sram cho mỗi chân ra tải tối đa 25 fF (khoảng 100 um dây), bảng timing chỉ đo tới ~8 fF; place_opt không tự sửa (còn 1952 chân vượt).
+# Đặt sẵn một buffer ngay ngoài keepout, cạnh gần chân nhất. Đã chạy trên FC W-2024.09: chân SRAM vượt tải 1972 -> 0.
+proc sram_buffers {} {
+    set ref [get_object_name [index_collection [get_lib_cells */NBUFFX4_RVT] 0]]
+    set ko [env_or SRAM_KEEPOUT 3]; set new {}
+    foreach_in_collection c [hard_macros] {
+        lassign [get_attribute $c bbox] ll ur; lassign $ll x0 y0; lassign $ur x1 y1
+        foreach_in_collection p [get_pins -of_objects $c -filter "direction==out"] {
+            set net [get_nets -quiet -of_objects $p]
+            if {![sizeof_collection $net] || ![sizeof_collection [get_flat_pins -quiet -of_objects $net -filter "direction==in"]]} continue
+            lassign [get_attribute $p bbox] a b
+            set x [expr {([lindex $a 0]+[lindex $b 0])/2.0}]; set y [expr {([lindex $a 1]+[lindex $b 1])/2.0}]
+            set at [lindex [lsort -real -index 0 [list \
+                [list [expr {$x-$x0}] [expr {$x0-$ko-3}] $y] [list [expr {$x1-$x}] [expr {$x1+$ko+1}] $y] \
+                [list [expr {$y-$y0}] $x [expr {$y0-$ko-3}]] [list [expr {$y1-$y}] $x [expr {$y1+$ko+1}]]]] 0]
+            set b [add_buffer $p $ref]
+            set_cell_location -coordinates [lrange $at 1 2] $b
+            append_to_collection new $b
+        }
+    }
+    puts "PLACE buffer sát chân ra SRAM: [sizeof_collection $new]"
+    if {![sizeof_collection $new]} { error "không chèn được buffer nào" }
+    legalize_placement -cells $new
+    set_attribute $new physical_status legalize_only
+    set_size_only $new true   ;# đổi cỡ được, không được bỏ
+}
 proc st_place {} {
+    try_cmd {sram_buffers}
     try_cmd {set_app_options -name place.coarse.continue_on_missing_scandef -value true}
     try_cmd {set_app_options -name opt.common.max_net_length -value [env_or MAX_NET_LEN 400]}
     try_cmd {set_app_options -name place.coarse.congestion_driven_max_util -value [env_or PLACE_MAX_UTIL 0.85]}
@@ -616,7 +665,7 @@ proc st_place {} {
     set s [worst max]
     set lim [env_or GATE_PLACE_WNS_MIN -0.5]; set cm [env_or GATE_CONG_MAX 1.0]; set ov $::QOR(place,overflow)
     gate place [expr {$il <= 0 && $nf <= 0 && $s > $lim && [within $ov $cm]}] \
-        "cell sai chỗ: $il, cell treo nguồn: $nf, overflow=$ov% (<= $cm), [timing_str] (setup ss > $lim ns mới đi tiếp, CTS/route sửa phần còn lại)"
+        "cell sai chỗ: $il, cell treo nguồn: $nf, overflow=$ov% (<= $cm), [timing_str] (setup ss > $lim ns mới đi tiếp, CTS/route sửa phần còn lại), DRV=[drv_count place]"
 }
 
 # ---------------------------------------------------------------- CTS
@@ -694,13 +743,14 @@ proc by_size {cells} {   ;# lớn trước nhỏ sau (SHFILL128 ... SHFILL1); DC
     set o {}; foreach p [lsort -integer -decreasing -index 0 $l] { lappend o [lindex $p 1] }; return $o
 }
 proc fill_all {} {
-    set dcap [get_lib_cells -quiet */DCAP*]
+    # create_stdcell_fillers chỉ nhận loại filler; DCAP của SAED32 ghi là end_cap và FC không cho đổi (CHF-003, ATTR-25)
+    set dcap [get_lib_cells -quiet */DCAP* -filter "design_type==filler"]
     if {[sizeof_collection $dcap]} {
         # decap có kim loại: gỡ cái gây DRC trước, SHFILL sau đó lấp cả chỗ vừa gỡ (hàng cell phải kín)
         try_cmd {create_stdcell_fillers -lib_cells [by_size $dcap]}
         pg_connect
         try_cmd {remove_stdcell_fillers_with_violation}
-    } else { puts "WARNING: không có DCAP" }
+    } else { puts "WARNING: không có DCAP loại filler: chỉ lấp SHFILL, không có decap" }
     create_stdcell_fillers -lib_cells [by_size [get_lib_cells */SHFILL*]]
     pg_connect
 }
@@ -720,7 +770,7 @@ proc st_finish {} {
         lassign [route_check finish2] d a
     }
     step_qor finish 1 0; qor finish drc $d
-    gate finish [expr {[timing_ok] && [drc_ok $d] && [ok0 $a]}] "[timing_str] DRC=$d antenna=$a sau khi giãn dây + lấp decap + filler"
+    gate finish [expr {[timing_ok] && [drc_ok $d] && [ok0 $a]}] "[timing_str] DRC=$d antenna=$a sau khi giãn dây + lấp filler"
 }
 
 # ---------------------------------------------------------------- signoff: đo lại hết, xuất file
@@ -753,7 +803,7 @@ proc st_signoff {} {
     set net [file join $O ${TOP}_pnr.v]
     first_ok {write_verilog -exclude {pg_objects physical_only_cells} $net} {write_verilog $net}
     set net [file join $O ${TOP}_pnr_pg.v]
-    catch {first_ok {write_verilog -include {pg_netlist} -exclude {physical_only_cells} $net} {write_verilog -exclude {physical_only_cells} $net}}
+    try_cmd {write_verilog -exclude {physical_only_cells} $net}
     try_cmd {write_def [file join $O $TOP.def]}
     try_cmd {write_parasitics -output [file join $O $TOP]}
     # SDF mọi góc: mô phỏng sau PnR chạy được cả max (ss) lẫn min (ff)

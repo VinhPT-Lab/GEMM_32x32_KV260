@@ -185,8 +185,8 @@ Hầu hết các dòng dưới đã gặp trên máy gốc. Ba dòng về SRAM l
 | `tail: cannot open 'run.log'` | Đang đứng ở thư mục khác, hoặc lệnh chạy chưa bắt đầu | `cd /tmp/gemm_$USER/pd32_icc2` rồi gõ `jobs` |
 | `File too large (27)` khi chép ra USB | USB định dạng FAT32, không chứa được file trên 4 GB | Cắt nhỏ: `split -b 3900M ten.zip ten.zip.part_`, sang máy kia ghép lại: `cat ten.zip.part_* > ten.zip` |
 | `đĩa trống 3 GB (< 20 GB)` | Đang chạy trong `/home` | Làm lại bước 3 trong `/tmp` |
-| `SYN WNS` rất âm (máy gốc ra −9706) | Sau tổng hợp chưa chèn buffer nên số này chưa có nghĩa | Bỏ qua, xem timing từ bước place |
-| `GATE pwr: FAIL` | SRAM chưa nối đủ nguồn, hoặc lưới nguồn sinh thêm DRC | Gửi nhóm `runs/reports/pwr/pg_probe.txt` và các dòng `PWR`, `GATE` trong `run.log` |
+| `SYN WNS` rất âm (máy gốc ra −5827) | Sau tổng hợp chưa chèn buffer nên số này chưa có nghĩa | Bỏ qua, xem timing từ bước place |
+| `GATE pwr: FAIL` | SRAM chưa nối đủ nguồn, còn dây nguồn treo, hoặc lưới nguồn sinh thêm DRC | Gửi nhóm `runs/reports/pwr/pg_probe.txt` và các dòng `PWR`, `GATE` trong `run.log` |
 
 ## Chạy chung
 
@@ -218,10 +218,10 @@ Tính tới 22/12/2026, trên Fusion Compiler W-2024.09:
 
 | Bước | Kết quả trên máy gốc |
 |---|---|
-| check, preflight | Đạt |
-| sramlib (tạo thư viện 3 loại SRAM to) | Tool thật đã tạo được thư viện từ `lib/sram` khi chạy thử riêng; chưa chạy qua script này |
-| synth | Xong với bộ 224 SRAM, khoảng 6 phút với 8 luồng. Bộ 76 SRAM chưa chạy |
-| floorplan | Bộ 224 SRAM: đặt đủ SRAM, phần nối nguồn (`pwr`) ngày 21/12 còn FAIL, script đã sửa nhưng chưa có kết quả chạy lại |
-| smoke, place, cts, route, signoff, `CHIP=1` | Chưa chạy xong trên tool thật, mới thử bằng tool giả |
+| check, sramlib, preflight | Đạt |
+| smoke | Chạy đủ mọi bước trong khoảng 7 phút. Lần đầu signoff còn FAIL, script đã sửa, chưa chạy lại trọn |
+| synth | Đạt, đủ 76 SRAM, 249.322 cell |
+| floorplan | Đạt: 76/76 SRAM có nguồn, DRC lưới nguồn 0, khoảng 5 phút. Phần gỡ dây treo thêm vào sau lần chạy này |
+| place, cts, route, signoff bản lớn, `CHIP=1` | Chưa chạy trên tool thật |
 
 Chưa ai chạy hết bản lớn trên tool thật nên chưa có tổng thời gian để báo trước. Gặp lỗi từ `place` trở đi thì nhiều khả năng do script chứ không phải do máy bạn. Hãy gửi log cho nhóm.

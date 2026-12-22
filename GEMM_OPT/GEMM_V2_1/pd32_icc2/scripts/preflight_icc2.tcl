@@ -141,6 +141,7 @@ foreach {pat need} $want {
 if {[env_or ANT_CELL ""] ne "" && [env_or ANT_RULES ""] ne "" && ![sizeof_collection [get_lib_cells -quiet */$::env(ANT_CELL)]]} {
     puts "PREFLIGHT_WARN không có cell $::env(ANT_CELL): router sửa antenna bằng đổi lớp, không chèn diode"
 }
+try_cmd {current_lib [file tail $L]}   ;# open_lib ở trên đã chuyển sang NDM chỉ đọc
 # TLU+ đọc được với file map (lỗi ở đây thường là tên lớp trong map lệch .tf)
 try_cmd {create_block preflight_blk}
 foreach {k nm} {TLU_MAX Cmax TLU_MIN Cmin TLU_NOM Cnom} {

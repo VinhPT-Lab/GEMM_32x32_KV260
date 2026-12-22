@@ -70,14 +70,14 @@ Full chip: `CHIP=1 ./run_icc2.sh smoke` (kết quả `runs_smoke_chip/`, `PAD_OF
 |---|---|---|
 | synth | WNS < ngưỡng (mặc định không chặn: `logic_opto` chưa chèn buffer, WNS vô nghĩa) | `GATE_SYN_WNS_MIN` |
 | fp | Thiếu SRAM đã khoá, có SRAM xoay 90°, utilization > ngưỡng hoặc pad sai | `GATE_FP_UTIL_MAX=0.80` |
-| pwr | SRAM/pad chưa nối nguồn hoặc DRC mới vượt ngưỡng | `GATE_PWR_FLOAT_MAX=0`, `GATE_PWR_DRC_MAX=0` |
+| pwr | SRAM/pad chưa nối nguồn, còn dây nguồn treo, hoặc DRC mới vượt ngưỡng | `GATE_PWR_FLOAT_MAX=0`, `GATE_PWR_DRC_MAX=0` |
 | place | cell sai chỗ; cell nằm trên rail không có nguồn; setup ss ≤ ngưỡng; overflow global route > ngưỡng | `GATE_PLACE_WNS_MIN=-0.5`, `GATE_CONG_MAX=1.0` (%) |
 | cts | setup ss ≤ ngưỡng | `GATE_CTS_WNS_MIN=-0.3` |
 | route, finish, signoff | setup/hold dưới ngưỡng; DRC > ngưỡng; antenna; DRV; (signoff) LVS, nguồn | `GATE_WNS_MIN=0`, `GATE_WHS_MIN=0`, `GATE_DRC_MAX=0` |
 
 Số đo không đọc được (`-1`, tool in báo cáo khác mẫu) không chặn, xem tay report của bước. Riêng signoff thì chặn và ghi rõ số nào không đọc được, file nào chưa xuất được.
 
-**Bước pwr.** Chân nguồn SRAM là các ô 0,3 µm trên M5 ở mép trên. Script thử lần lượt các cách nối chân vào ring M5/M6 quanh SRAM (`PG_PIN_RECIPE`), dừng ở cách đầu tiên sạch, không có thì giữ cách ít SRAM treo nhất, rồi ít DRC mới, rồi ít chân lỗi. Mỗi cách in một dòng `PWR cách …`, log riêng ở `reports/pwr/pwr_<cách>.log`. `m56_force` (bỏ kiểm DRC khi vẽ) chỉ được chọn khi `check_pg_drc` đo lại không thấy DRC mới, còn không thì chỉ để xem cái gì cản.
+**Bước pwr.** Chân nguồn SRAM là các ô 0,3 µm trên M5 ở mép trên. Script thử lần lượt các cách nối chân vào ring M5/M6 quanh SRAM (`PG_PIN_RECIPE`), dừng ở cách đầu tiên sạch, không có thì giữ cách ít SRAM treo nhất, rồi ít DRC mới, rồi ít chân lỗi. Mỗi cách in một dòng `PWR cách …`, log riêng ở `reports/pwr/pwr_<cách>.log`. `m56_force` (bỏ kiểm DRC khi vẽ) chỉ được chọn khi `check_pg_drc` đo lại không thấy DRC mới, còn không thì chỉ để xem cái gì cản. Nối xong, rail M1 nào không chạm lưới thì bị gỡ và chỗ đó cấm đặt cell (`PWR rail cụt`).
 DRC tính theo phần **tăng thêm** của từng loại so với trước khi vẽ (`pwr_drc_base.rpt`), vì frame SRAM có sẵn lỗi. Vẽ lưới xong mà số lỗi tăng thì in `PWR CẢNH BÁO` và tách theo vị trí: lỗi nằm trọn trong SRAM, lớp M1 tới M5, coi như có sẵn; còn lại tính cho lưới. Gate FAIL thì `reports/pwr/pg_probe.txt` có hình, via, vùng cấm quanh 1 chân VSS + 1 chân VDD lỗi và vị trí DRC từng loại.
 
 ### Knob theo bước
@@ -123,11 +123,11 @@ Lịch sử thay đổi và QoR trước/sau: [docs/qor_log.md](docs/qor_log.md)
 | Bước | Làm gì | Cổng chặn |
 |---|---|---|
 | init | 4 góc: ss 0,95 V ở 125 °C và −40 °C (setup, −40 °C bắt hiệu ứng đảo nhiệt), ff 1,16 V ở −40 °C và 125 °C (hold); bộ `small`: 0,75 / 0,95 V; thêm tt nếu đặt `V_TT`; OCV derate 0,95/1,05; CRPR | đủ SRAM (76, bộ `small` 224) |
-| fp, pwr | ICC2 tự đặt SRAM (keepout `SRAM_KEEPOUT`); vòng lõi M8/M9, lưới M7/M8, dải M2, ring M5/M6 quanh từng SRAM, rail M1 không đi qua SRAM, dải M4 trong khe giữa các SRAM (theo `pns.tcl` lab ICC2) | SRAM khoá đủ; nguồn không hở, không DRC |
-| place | dây weight: NDR rộng + giãn ×2, ưu tiên M6..M8; CCD (lệch clock có lợi), tối ưu công suất (đổi sang HVT, thu nhỏ cell còn dư slack), thu hồi diện tích | setup ss > −0,5 ns |
+| fp, pwr | ICC2 tự đặt SRAM (keepout `SRAM_KEEPOUT`); vòng lõi M8/M9, lưới M7/M8, dải M2, ring M5/M6 quanh từng SRAM, rail M1 không đi qua SRAM, dải M4 trong khe giữa các SRAM (theo `pns.tcl` lab ICC2) | SRAM khoá đủ; nguồn không hở, không dây treo, không DRC |
+| place | một buffer cạnh mỗi chân ra SRAM (`lib/sram` chỉ cho tải 25 fF); dây weight: NDR rộng + giãn ×2, ưu tiên M6..M8; CCD (lệch clock có lợi), tối ưu công suất (đổi sang HVT, thu nhỏ cell còn dư slack), thu hồi diện tích | setup ss > −0,5 ns |
 | cts | skew mục tiêu 0,15 ns; CCD + công suất + sửa hold mức cao; sau CTS hạ biên hold 0,25 → 0,10 ns | setup ss > −0,3 ns |
 | route | SI (né nhiễu xuyên âm), antenna (có `ANT_RULES`), CCD + công suất trong route_opt, lặp ECO tới khi sạch | timing mọi góc + DRC + antenna + DRV |
-| finish | giãn + nới dây (như `wire_opt` bản 45nm), decap rồi filler; còn lỗi timing/DRC thì gỡ filler, sửa, lấp lại | timing + DRC + antenna |
+| finish | giãn + nới dây (như `wire_opt` bản 45nm), lấp filler; decap chỉ chèn khi thư viện ghi `DCAP` là loại filler, SAED32 thì không; còn lỗi timing/DRC thì gỡ filler, sửa, lấp lại | timing + DRC + antenna |
 | signoff | đo lại có SI; LVS, nguồn; báo cáo 3 góc; netlist, netlist PG, DEF, SPEF, SDF từng góc, SDC, GDS nếu có | tất cả ở trên + LVS |
 
 Góc SRAM đủ, không cần làm abstract: NDM tự tạo (bộ `big`, từ 4 file `.db` của EDK) có timing thật 4 góc (ss 0,95 V, ff 1,16 V, mỗi mức ở 125 °C và −40 °C), NDM của lab (`small`) có 8 góc; 4 góc flow dùng đều nằm trong đó. Cả hai không có tt nên góc tt mặc định tắt. NDM có tt thì đặt `V_TT=0.85` (chỉ báo cáo, không chặn). Số `-1` trong tóm tắt = tool in báo cáo khác mẫu, không đọc được số: mở `runs/reports/<bước>/` xem tay.
@@ -168,8 +168,9 @@ Bộ SRAM `big` cần thêm `EDK_SRAM` = thư mục `lib/sram` của EDK, nếu 
 - Góc SRAM: 4 góc mặc định có trong `saed32_sram_lp.ndm` bản Gitee (đã đọc); NDM của lab chưa so. NDM cell chuẩn của trường chưa xem: thiếu góc nào thì ICC2 lấy góc gần nhất, xem `runs/reports/init/init_pvt.rpt`. Đổi áp bằng `V_SS`, `V_FF`.
 - Delay cổng vào/ra dùng chung một số (`IO_DELAY_FRAC`) cho cả setup lẫn hold, như bản 45nm: chưa phản ánh giao tiếp thật bên ngoài chip.
 - Bộ `small` mà không có `.db` SRAM: DC coi SRAM là hộp đen (`rtl/sram_bbox.v`), timing tới/từ SRAM chỉ được tối ưu ở ICC2.
-- Bộ `big`: bước `sramlib` mới thử bằng tool giả, chưa chạy trên `icc2_lm_shell` thật. Thời gian truy xuất của 3 loại SRAM to chưa xem; nếu chậm thì sẽ lộ ở setup của bước place.
-- Đã chạy trên Fusion Compiler W-2024.09 thật (21/12/2026, bộ 224 SRAM): preflight, synth, init, fp đạt; pwr chạy tới cuối nhưng gate FAIL, script đã sửa, chưa có kết quả chạy lại. Từ place trở đi và cả nhánh DC/ICC2 mới chạy với tool giả: lệnh lệch version in `WARNING_TRY`, lệnh bắt buộc lỗi thì dừng có `ERROR_STOP`. Vì vậy chạy `smoke` trước bản lớn.
+- Bộ `big`: bảng timing của SRAM chỉ đo tới tải khoảng 8 fF, tải lớn hơn là ngoại suy; timing bản lớn chưa biết tới khi chạy place.
+- Không có decap và chưa phân tích sụt áp.
+- Đã chạy trên Fusion Compiler W-2024.09 thật (22/12/2026, bộ 76 SRAM): sramlib, preflight, synth, init, fp, pwr đạt; `smoke` chạy đủ mọi bước nhưng signoff còn FAIL, script đã sửa và từng phần sửa đã thử riêng trên tool thật, chưa chạy lại trọn (số ở `docs/qor_log.md`). Bản lớn từ place trở đi, `CHIP=1` và nhánh DC/ICC2 mới chạy với tool giả: lệnh lệch version in `WARNING_TRY`, lệnh bắt buộc lỗi thì dừng có `ERROR_STOP`. Vì vậy chạy `smoke` trước bản lớn.
 
 ## Lấy thư viện (đã tìm trên Gitee/GitHub, 12/2026)
 | File | Nguồn |

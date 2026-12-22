@@ -27,7 +27,7 @@ die() { echo "!! $*"; exit 1; }
 # log cũ chuyển vào log/old/<giờ>/ để grep chỉ thấy lần chạy này
 fresh() { local d; d=$R/log/old/$(date +%Y%m%d_%H%M%S); [ -e "$1" ] && mkdir -p "$d" && mv "$1" "$d/"; return 0; }
 # chạy tool, ghi đủ vào $1, đồng thời in ngay các dòng quan trọng ra màn hình (log đầy đủ: tail -F $1)
-LIVE='^(SMOKE|PREFLIGHT|GATE|QOR|SNAPSHOT|PWR|ROUTE|SUMMARY|INIT|NDR|PAD|ERROR_STOP|WARNING_TRY|SYN WNS|macros:|Error|Fatal|Unable to get)|^=+ (ICC2|FC)'
+LIVE='^(SMOKE|PREFLIGHT|GATE|QOR|SNAPSHOT|PLACE|WARNING:|PWR|ROUTE|SUMMARY|INIT|NDR|PAD|ERROR_STOP|WARNING_TRY|SYN WNS|macros:|Error|Fatal|Unable to get)|^=+ (ICC2|FC)'
 run_live() {
     local log=$1; shift
     ( set -o pipefail; cd "$R" && "$@" < /dev/null 2>&1 | tee "$log" | { grep --line-buffered -E "$LIVE" || true; } )
