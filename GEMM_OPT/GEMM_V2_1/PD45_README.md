@@ -9,6 +9,8 @@ Mục đích: so diện tích / timing / công suất của V2.1 với V2.2 tron
 | `innovus/` | Flow cứng hoá PE row (RTL V2.1 trong `innovus/rtl`) |
 | `pd45_chip/` | Flow chip: RTL V2.1 + bản ASIC của RAM (`pd45_chip/rtl`), xem `pd45_chip/PLAN.md` |
 
+Cách cài, những gì cần tìm và cần chốt trước khi chạy: xem [pd45_chip/README.md](pd45_chip/README.md). Script chưa chạy lần nào trên Genus/Innovus thật.
+
 Chạy trên server:
 
     cd GEMM_OPT/GEMM_V2_1/pd45_chip

@@ -1,6 +1,11 @@
 # 08_signoff.tcl - kiểm cuối và xuất file
 #   timing có crosstalk + OCV/CPPR ở mọi view, công suất theo activity, DRC/antenna,
 #   netlist + SDF (cho GLS có SDF) + DEF (+ GDS nếu có layer map)
+# row cứng: tới đây mới bật TT (chip cần lib TT của row để báo công suất)
+if {$K(MACRO)} {
+    set_views {v_ss v_tt} {v_ff v_tt}
+    set TT_ON 1
+}
 try_cmd {set_db delaycal_enable_si true}
 try_cmd {set_db timing_analysis_type ocv}
 try_cmd {set_db timing_analysis_cppr both}
@@ -10,10 +15,8 @@ if {![try_cmd {time_design -sign_off -report_dir [file join $RUN rpt signoff_tim
 try_cmd {time_design -post_route -hold -report_dir [file join $RUN rpt signoff_timing_hold]}
 
 set R [file join $RUN rpt]
-foreach v {v_tt v_ss v_ff} {
-    try_cmd {report_timing -view $v -late  -max_paths 10 > $R/signoff_setup_$v.rpt}
-    try_cmd {report_timing -view $v -early -max_paths 10 > $R/signoff_hold_$v.rpt}
-}
+foreach v {v_ss v_tt} { try_cmd {report_timing -view $v -late  -max_paths 10 > $R/signoff_setup_$v.rpt} }
+foreach v {v_ff v_tt} { try_cmd {report_timing -view $v -early -max_paths 10 > $R/signoff_hold_$v.rpt} }
 try_cmd {report_area -out_file $R/signoff_area.rpt}
 try_cmd {report_clock_trees -summary -out_file $R/signoff_cts.rpt}
 

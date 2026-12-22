@@ -1,5 +1,5 @@
 """row_ok.py RUN_DIR - exit 0 if a hardened row is usable by the chip, else print why and exit 1.
-Usable = signoff setup/hold slack >= 0 in every view, 0 DRC, 0 antenna, LEF + 3 libs + macro.txt written."""
+Usable = signoff setup slack (ss) and hold slack (ff) >= 0, 0 DRC, 0 antenna, LEF + 3 libs + macro.txt written."""
 import os, sys
 
 def kv(path):
@@ -13,7 +13,7 @@ def kv(path):
 def check(run):
     m, c = kv(os.path.join(run, 'metrics', 'signoff.txt')), kv(os.path.join(run, 'metrics', 'signoff_checks.txt'))
     why = []
-    for k in ('wns_setup_ss', 'wns_setup_tt', 'wns_hold_tt', 'wns_hold_ff'):
+    for k in ('wns_setup_ss', 'wns_hold_ff'):
         try:
             if float(m[k]) < 0: why.append('%s=%s' % (k, m[k]))
         except (KeyError, ValueError):

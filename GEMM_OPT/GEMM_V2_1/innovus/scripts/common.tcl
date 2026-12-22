@@ -32,6 +32,11 @@ proc first_ok {args} {
     }
     error "ERROR_STOP: không cách nào chạy được: [lindex $args 0]"
 }
+# đổi view đang bật (row cứng: chỉ ss/ff khi tối ưu, thêm tt ở signoff)
+proc set_views {setup hold} {
+    first_ok [list set_analysis_view -setup $setup -hold $hold] \
+             [list eval_legacy "set_analysis_view -setup {$setup} -hold {$hold}"]
+}
 proc skip {what} { puts "WARNING_SKIP: $what" }
 proc banner {s} { puts "\n==================== $s ====================\n" }
 
@@ -76,9 +81,9 @@ proc gen_sdc {path} {
     close $f
 }
 
-# View dùng để báo công suất và năng lượng: TT nếu có lib TT, không thì SS
+# View dùng để báo công suất và năng lượng: TT nếu có lib TT (row cứng: sau khi 08_signoff bật TT), không thì SS
 proc main_view {} {
-    if {[llength $::LIB_TT] > 0} { return v_tt }
+    if {[llength $::LIB_TT] > 0 && (!$::K(MACRO) || [info exists ::TT_ON])} { return v_tt }
     return v_ss
 }
 

@@ -21,7 +21,9 @@ export GDS_MAP=${GDS_MAP:-}                        # bộ GPDK045 này không c�
 
 export CLK_PERIOD=${CLK_PERIOD:-10.0}              # ns, chung cho row và chip
 export CORES=${CORES:-8}
-# Thang mật độ của row, thử từ cao xuống: mức đầu tiên sạch timing + DRC + antenna được chọn
-export ROW_UTILS=${ROW_UTILS:-"93 90 88 85 82 80 75"}
+# Thang mật độ của row, thử từ cao xuống: mức đầu tiên sạch timing + DRC + antenna được chọn.
+# Mặc định ưu tiên chạy sạch: 55% gần mức row này đã sạch với OpenROAD/Nangate45 (53%). Sạch rồi mới ép die nhỏ:
+# ROW_UTILS="75 65 55" (mức đã đạt không chạy lại). Các mức có sẵn: 93 90 88 85 82 80 75 65 55 45
+export ROW_UTILS=${ROW_UTILS:-"55 45"}
 export SRAM_UM2_PER_BIT=${SRAM_UM2_PER_BIT:-}  # trống: mật độ OpenRAM FreePDK45 từng macro (3,15 / 3,72 um2/bit); 1.20 = mức SRAM thương mại
 export INNOVUS_OPTS=${INNOVUS_OPTS:-"-stylus -no_gui"}

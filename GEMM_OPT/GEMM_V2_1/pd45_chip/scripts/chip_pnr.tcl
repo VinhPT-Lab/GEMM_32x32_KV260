@@ -19,14 +19,14 @@ proc wns {view early} {
     return $s
 }
 proc timing_ok {{hold 1}} {
-    foreach {v e} [list v_ss 0 v_tt 0 v_ff 1 v_tt 1] {
+    foreach {v e} {v_ss 0 v_ff 1} {
         if {$e && !$hold} continue
         set s [wns $v $e]
         if {$s eq "NA" || $s < 0} { return 0 }
     }
     return 1
 }
-proc timing_str {} { return "setup_ss=[wns v_ss 0] setup_tt=[wns v_tt 0] hold_ff=[wns v_ff 1] hold_tt=[wns v_tt 1]" }
+proc timing_str {} { return "setup_ss=[wns v_ss 0] hold_ff=[wns v_ff 1]" }
 proc markers {kind} {
     global R
     set n NA
@@ -74,7 +74,8 @@ proc s01_init {} {
     }
     puts $f "create_constraint_mode -name func -sdc_files [list [file join $RUN out chip.sdc]]"
     foreach c {ss tt ff} { puts $f "create_analysis_view -name v_$c -constraint_mode func -delay_corner dc_$c" }
-    puts $f "set_analysis_view -setup {v_ss v_tt} -hold {v_ff v_tt}"
+    # chỉ tối ưu ss (setup) + ff (hold) cho nhanh; tt bật ở s09_signoff để báo công suất
+    puts $f "set_analysis_view -setup {v_ss} -hold {v_ff}"
     close $f
     set_db init_power_nets VDD
     set_db init_ground_nets VSS
@@ -327,13 +328,12 @@ proc s08_finish {} {
 # ============================== 09 signoff ===================================
 proc s09_signoff {} {
     global RUN R PLAN
+    try_cmd {set_analysis_view -setup {v_ss v_tt} -hold {v_ff v_tt}}
     try_cmd {set_db delaycal_enable_si true}
     if {![try_cmd {time_design -sign_off -report_dir $R/signoff}]} { time_design -post_route -report_dir $R/signoff }
     try_cmd {time_design -post_route -hold -report_dir $R/signoff_hold}
-    foreach v {v_ss v_tt v_ff} {
-        try_cmd {report_timing -view $v -late  -max_paths 20 > $R/signoff_setup_$v.rpt}
-        try_cmd {report_timing -view $v -early -max_paths 20 > $R/signoff_hold_$v.rpt}
-    }
+    foreach v {v_ss v_tt} { try_cmd {report_timing -view $v -late  -max_paths 20 > $R/signoff_setup_$v.rpt} }
+    foreach v {v_ff v_tt} { try_cmd {report_timing -view $v -early -max_paths 20 > $R/signoff_hold_$v.rpt} }
     try_cmd {report_area -out_file $R/signoff_area.rpt}
     try_cmd {report_power -view v_tt -out_file $R/signoff_power_vectorless.rpt}
     try_cmd {report_clock_trees -summary -out_file $R/signoff_cts.rpt}
@@ -349,7 +349,7 @@ proc s09_signoff {} {
     puts $f "die_um=${dw}x${dh}\ndie_mm2=[format %.4f [expr {$dw*$dh/1e6}]]\ncore_mm2=[format %.4f [expr {($cx1-$cx0)*($cy1-$cy0)/1e6}]]"
     set ndc NA; catch {set ndc [llength [get_db insts DECAP*]]}
     puts $f "decap_cells=$ndc"
-    puts $f "pad_limited=$PLAN(pad_limited)\n[string map {{ } \n} [timing_str]]\ndrc=$d\nantenna=$a\nconnectivity=$c\ndrv=$v"
+    puts $f "pad_limited=$PLAN(pad_limited)\n[string map {{ } \n} [timing_str]]\nsetup_tt=[wns v_tt 0]\nhold_tt=[wns v_tt 1]\ndrc=$d\nantenna=$a\nconnectivity=$c\ndrv=$v"
     close $f
     gate 09_signoff [expr {[timing_ok] && $d == 0 && $a == 0 && $c == 0 && [drv_ok $v]}] "[timing_str] drc=$d antenna=$a conn=$c drv=$v"
 }

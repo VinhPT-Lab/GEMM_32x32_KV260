@@ -1,4 +1,4 @@
-# 01_init.tcl - nạp netlist, LEF và MMMC (3 corner: ss / tt / ff)
+# 01_init.tcl - nạp netlist, LEF và MMMC. Row cứng cho chip (K(MACRO)): chỉ tối ưu ss (setup) + ff (hold), tt bật ở 08
 set_multi_cpu_usage -local_cpu $CORES
 
 # ---- sinh file MMMC cho thí nghiệm này -----------------------------------
@@ -11,7 +11,7 @@ proc rc_opt {kind} {
 gen_sdc [file join $RUN syn pnr.sdc]
 set mf [file join $RUN syn mmmc.tcl]
 set f [open $mf w]
-set views_setup {}; set views_hold {}
+set views {}; set views_setup {}; set views_hold {}
 foreach {c rc temp} [list TT TYP $TEMP_TT SS MAX $TEMP_SS FF MIN $TEMP_FF] {
     set libs [libs_of $c]
     if {[llength $libs] == 0} { puts "WARNING_SKIP: corner $c không có lib, bỏ view này"; continue }
@@ -20,11 +20,13 @@ foreach {c rc temp} [list TT TYP $TEMP_TT SS MAX $TEMP_SS FF MIN $TEMP_FF] {
     puts $f "create_timing_condition -name tc_$lc -library_sets ls_$lc"
     puts $f "create_rc_corner -name rc_$lr -temperature $temp [rc_opt $rc]"
     puts $f "create_delay_corner -name dc_$lc -timing_condition tc_$lc -rc_corner rc_$lr"
+    lappend views v_$lc
+    if {$K(MACRO) && $c eq "TT"} continue
     if {$c ne "FF"} { lappend views_setup v_$lc }
     if {$c ne "SS"} { lappend views_hold  v_$lc }
 }
 puts $f "create_constraint_mode -name func -sdc_files [list [file join $RUN syn pnr.sdc]]"
-foreach v [lsort -unique [concat $views_setup $views_hold]] {
+foreach v $views {
     set lc [string range $v 2 end]
     puts $f "create_analysis_view -name $v -constraint_mode func -delay_corner dc_$lc"
 }
@@ -38,6 +40,8 @@ read_mmmc $mf
 read_physical -lef [lef_list]
 read_netlist [file join $RUN syn netlist.v] -top $DESIGN
 init_design
+# thử bật TT ngay: không được thì dừng sau vài phút, không phải sau cả lượt P&R (08_signoff cần TT)
+if {$K(MACRO)} { set_views {v_ss v_tt} {v_ff v_tt}; set_views v_ss v_ff }
 
 connect_global_net $PWR_NET -type pg_pin -pin_base_name $PWR_PIN -inst_base_name *
 connect_global_net $GND_NET -type pg_pin -pin_base_name $GND_PIN -inst_base_name *

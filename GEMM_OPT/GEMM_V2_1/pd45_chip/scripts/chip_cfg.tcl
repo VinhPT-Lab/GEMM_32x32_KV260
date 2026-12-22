@@ -5,7 +5,7 @@ set CFG(edge)           5.0    ;# um, từ biên core tới macro
 set CFG(halo)           4.0    ;# um, khoảng cách giữa hai macro (halo đặt cell = halo/2)
 set CFG(chan)           80.0   ;# um, kênh giữa RAM feature và mảng: V2.1 lệch hàng 2i = 7936 flop (V2.2: 3968, 40 um) + cây clock
 set CFG(acc_rams)       16     ;# RAM accumulator 64x256: V2.1 cộng dồn 32 bit x 32 cột = 1024 bit / 64 (V2.2: 26 bit, 13)
-set CFG(std_util)       0.70   ;# mật độ cell mục tiêu của vùng cell mức chip
+set CFG(std_util)       0.60   ;# mật độ cell mục tiêu của vùng cell mức chip (chừa chỗ cho CTS, hold, ECO)
 set CFG(deskew_min)     90.0   ;# um, vùng cell dưới mảng tối thiểu: ~10k flop lệch cột + cộng dồn
 set CFG(ring_zone)      30.0   ;# um, từ pad tới core: ring VDD/VSS
 set CFG(ring_w)         8.0

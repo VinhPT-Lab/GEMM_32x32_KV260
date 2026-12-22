@@ -39,7 +39,7 @@ switch -- $EXP {
     dens    { set K(UTIL) 0.70 }
     decapir { set K(DECAP) ir }
     combo   { set K(CG) 1; set K(MBFF) 1; set K(MVT) 1; set K(CCOPT) 1; set K(ACT) 1 }
-    macro75 - macro80 - macro82 - macro85 - macro88 - macro90 - macro93 {
+    macro45 - macro55 - macro65 - macro75 - macro80 - macro82 - macro85 - macro88 - macro90 - macro93 {
         # row cứng cho chip pd45_chip: như area nhưng chân/nguồn/khung theo hợp đồng của chip
         set K(CG) 1; set K(MACRO) 1
         set K(UTIL) [expr {[string range $EXP 5 end] / 100.0}]
