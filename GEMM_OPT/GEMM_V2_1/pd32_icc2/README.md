@@ -9,6 +9,8 @@ Cùng thiết kế với `../pd45_chip` (bản FPGA chạy Qwen2.5-0.5B), chỉ 
 | PE row | cứng hoá riêng rồi ghép | phẳng (DC/ICC2 xử lý cả lõi) |
 | Pad | có ring pad | không (lab SAED32 không kèm thư viện IO) |
 
+Máy mới, hoặc lần đầu chạy: làm theo [README_SETUP.md](README_SETUP.md) trước.
+
 ## Chạy
 ```bash
 cd pd32_icc2
