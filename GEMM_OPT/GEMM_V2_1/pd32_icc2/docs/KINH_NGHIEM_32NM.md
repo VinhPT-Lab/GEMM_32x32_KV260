@@ -26,7 +26,7 @@ Die 4,656 mm², 835.002 cell tính cả filler. Hold gần như không còn dư:
 ## 2. Kỹ thuật đã dùng
 | Kỹ thuật | Kết quả đo được | Cái giá |
 |---|---|---|
-| Thay 224 SRAM nhỏ bằng 76 SRAM lớn | SRAM 2,55 → 1,87 mm²; tổng cell trước tối ưu 3,87 → 3,19 mm² | phải tự tạo NDM từ LEF và `.db`; SRAM chỉ cho tải 25 fF ở mỗi chân ra |
+| Thay 224 SRAM nhỏ bằng 76 SRAM lớn | SRAM 2,55 → 1,87 mm²; tổng cell trước tối ưu 3,87 → 3,19 mm² | phải tự tạo NDM từ LEF và `.db`; SRAM chỉ cho tải rất nhỏ ở mỗi chân ra |
 | Cấm xoay SRAM 90°, nối chân nguồn theo cách `m56` | SRAM treo nguồn 113 → 0, DRC lưới nguồn 0 (đo cùng lúc với việc đổi sang 76 SRAM) | tool ít lựa chọn vị trí hơn |
 | Gỡ rail M1 cụt, thêm luật via cho vòng lõi | dây nguồn treo 1.186 → 0 | cấm đặt cell trên 0,024 mm² |
 | Đặt sẵn một buffer cạnh mỗi chân ra SRAM | chân SRAM quá tải 1.972 → 0 (bản thử 10 SRAM) | thêm một cell và một phần trễ ở mỗi chân |

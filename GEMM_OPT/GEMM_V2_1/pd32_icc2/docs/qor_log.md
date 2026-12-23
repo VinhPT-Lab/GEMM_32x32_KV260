@@ -24,14 +24,14 @@ Mỗi lần đổi: đổi gì, ở bước nào, QoR trước / sau, nguyên nh
 Mọi bước chạy tới cuối (`SMOKE_OK`): setup +3,35 ns, hold +0,0005 ns, DRC 0, antenna 0. Signoff FAIL ở ba mục dưới. Cột "sau sửa" đo trên tool thật ở bước place, sau khi lấp filler.
 | Lỗi | Trước | Sau sửa | Nguyên nhân gốc | Sửa |
 |---|---|---|---|---|
-| DRV (4 góc) | 1.972 chân SRAM + 4 chân khác ở place | 0 + 4 | `lib/sram` cho mỗi chân ra tải tối đa 25 fF, dây ra dài tới 718 µm; `place_opt` không tự sửa (còn 1.952) | đặt sẵn một buffer cạnh mỗi chân ra SRAM trước `place_opt`. Đổi lại thêm một cell mỗi chân và trễ của buffer đó |
+| DRV (4 góc) | 1.972 chân SRAM + 4 chân khác ở place | 0 + 4 | `lib/sram` cho mỗi chân ra tải tối đa rất nhỏ, dây ra dài tới 718 µm; `place_opt` không tự sửa (còn 1.952) | đặt sẵn một buffer cạnh mỗi chân ra SRAM trước `place_opt`. Đổi lại thêm một cell mỗi chân và trễ của buffer đó |
 | Cell treo nguồn, LVS | 182 cell; LVS 372 | 0 cell, 0 dây treo, LVS 0 | filler nằm trên rail cụt; vòng lõi rời lưới | hai cách sửa ở mục 02 |
 | Decap | 0 cell | vẫn 0 | thư viện ghi `DCAP` là `end_cap`, `create_stdcell_fillers` chỉ nhận `filler` và FC không cho đổi (ATTR-25) | chưa có cách: flow bỏ bước decap, in cảnh báo, chỉ lấp SHFILL |
 
 Chạy lại trọn sau khi sửa (cùng ngày): dây treo 372 → 0, cell treo nguồn 182 → 0, **LVS 372 → 0**, setup +3,34 ns, hold +0,0005 ns. Signoff còn FAIL vì DRV và 1 DRC. Đo tiếp từ block `route`, DRV đếm mỗi lỗi một lần, cộng 4 góc (gate trước đó đếm đôi vì báo cáo in một dòng cho dây, một dòng cho chân):
 | Thử | DRV | Vượt nặng nhất | DRC | Kết luận |
 |---|---|---|---|---|
-| block `route` | 29 | 0,07 fF (giới hạn 8 đến 32 fF) | 0 | `route_opt` sửa tới sát giới hạn rồi dừng, đo lại thì lố |
+| block `route` | 29 | 0,07 fF | 0 | `route_opt` sửa tới sát giới hạn rồi dừng, đo lại thì lố |
 | + giãn dây (`spread_wires`) | 71 | 1,62 fF | 0 | bỏ |
 | + nới dây (`widen_wires`) | 471 | 6,69 fF | 0 | bỏ |
 | `route_opt` với tải tính dư 2% | 1 | 0,00 fF | 0 | dùng cách này, tính dư ở mọi lượt `route_opt` sau route, trả về 1,0 trước khi đo |
@@ -45,8 +45,9 @@ Chưa chạy lại trọn flow với các sửa này. Gate setup/hold làm tròn
 | Ngày | Bước | QoR | Ghi chú |
 |---|---|---|---|
 | 2026-12-22 | place, 100 MHz | setup +2,39 ns (ss 125 °C), **+0,24 ns** (ss −40 °C); 275.985 cell, 3,27 mm²; overflow **1,05%**; DRV 78; cell sai chỗ 0, treo nguồn 0 | `place_opt` 37 phút, 16 luồng, 6,9 GB RAM. Gate FAIL vì overflow vượt ngưỡng 1,0%. Hold −0,28 ns trước CTS, đã gồm biên 0,25 ns. DRV đếm mỗi lỗi một lần (gate in 156) |
+| 2026-12-23 | signoff, sau 5 lượt sửa | **PASS**: setup +0,1116 ns, hold −0,00008 ns, DRC 0, antenna 0, DRV 0, LVS 0, treo nguồn 0; die 4,656 mm² | bản chạy trọn 22/12: DRV 790, DRC 3, LVS 7. Hold đạt nhờ làm tròn tới 1 ps |
 
-Từ cts trở đi chưa chạy trên tool thật. Lỗi script đã sửa trước khi chạy (2026-12-22, thử bằng tool giả):
+Cts, route và signoff đã chạy thật ngày 22 và 23/12; số đo và các lượt sửa DRV, DRC, LVS ở [KINH_NGHIEM_32NM.md](KINH_NGHIEM_32NM.md). Lỗi script đã sửa trước khi chạy (2026-12-22, thử bằng tool giả):
 | Bước | Lỗi tìm thấy trong script | Sửa |
 |---|---|---|
 | pwr | 21/12 còn 2.257 + 3.146 đoạn dây nguồn treo; nghi là rail trong khe hẹp giữa hai SRAM, nơi không có dải M2 đi qua | thêm dải M4 trong khe như lab, kiểm cell treo nguồn ngay sau place |

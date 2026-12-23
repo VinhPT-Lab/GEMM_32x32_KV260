@@ -214,7 +214,7 @@ proc st_init {} {
 # Mỗi cạnh 19 pad xếp sát nhau ở giữa cạnh: rail VDDIO/VSSIO/VDD/VSS trong pad nối liền qua các pad kề nhau.
 # Hướng pad đoán theo quy ước thường gặp (chân PADIO ra mép die); đặt xong đo lại vị trí chân, sai thì lật cả cạnh.
 set PAD_H 300.0; set PAD_W 40.0
-array set PAD_OR {bottom R0 top R180 left R0 right R180}
+array set PAD_OR {bottom R0 top R180 left R180 right R0}
 proc bbox_of {o} { return [join [get_attribute $o bbox]] }   ;# {x0 y0 x1 y1}
 proc die_bbox {} {
     if {![try_cmd {set box [get_attribute [current_block] boundary_bbox]}] || [llength $box] != 2} {
@@ -295,7 +295,8 @@ proc pad_ring {} {
         }
     }
     set k 0
-    foreach {x y o} [list $x0 $y0 R0  [expr {$x1-$PAD_H}] $y0 R90  [expr {$x1-$PAD_H}] [expr {$y1-$PAD_H}] R180  $x0 [expr {$y1-$PAD_H}] R270] {
+    # LEF: ở R0 rail nằm ở góc trên-trái của ô CORNER, tức R0 là góc dưới-phải của die
+    foreach {x y o} [list $x0 $y0 R270  [expr {$x1-$PAD_H}] $y0 R0  [expr {$x1-$PAD_H}] [expr {$y1-$PAD_H}] R90  $x0 [expr {$y1-$PAD_H}] R180] {
         set n corner_[incr k]
         create_cell $n [get_lib_cells */CORNER]
         place_at $n $x $y $o
@@ -612,7 +613,7 @@ proc weight_nets {} {
     # FC có thể đã xoá biên module PE.
     return [get_nets -hier -quiet {*i_weight_matrix* *weights*}]
 }
-# lib/sram cho mỗi chân ra tải tối đa 25 fF (khoảng 100 um dây), bảng timing chỉ đo tới ~8 fF; place_opt không tự sửa (còn 1952 chân vượt).
+# lib/sram cho mỗi chân ra tải tối đa chỉ đủ khoảng 100 um dây, bảng timing chỉ đo tới mức nhỏ hơn nữa; place_opt không tự sửa (còn 1952 chân vượt).
 # Đặt sẵn một buffer ngay ngoài keepout, cạnh gần chân nhất. Đã chạy trên FC W-2024.09: chân SRAM vượt tải 1972 -> 0.
 proc sram_buffers {} {
     set ref [get_object_name [index_collection [get_lib_cells */NBUFFX4_RVT] 0]]
@@ -709,6 +710,65 @@ proc route_opt_margin {} {
     try_cmd {set_extraction_options -late_cap_scale 1.0 -late_ccap_scale 1.0}
     if {$rc} { error $e }
 }
+# route_opt bỏ sót cổng yếu kéo dây dài (76 SRAM: 265 dây, lố tới 94%). Sửa thẳng: đổi cổng cùng họ cỡ lớn hơn;
+# hết cỡ thì mỗi nhánh dài một buffer riêng (một buffer chung cho cả cụm chỉ dời chỗ quá tải: DRV đứng ở 8).
+# Trả về số cell đã đổi. Đã chạy trên FC W-2024.09: DRV 790 -> 32 nhờ đổi cỡ, 8 -> 0 nhờ tách nhánh
+proc drv_eco {tag} {
+    set h [open [file join $::R drv_$tag.rpt]]; set txt [read $h]; close $h
+    # tên dài thì số nằm ở dòng dưới; dây lỗi ở nhiều góc: lấy góc tải nặng nhất
+    foreach {- pin n lim act} [regexp -all -inline {\n\s+(PIN : )?(\S+)\s+([\d.]+)\s+([\d.]+)\s+-[\d.]+\s+\(VIOLATED\)} $txt] {
+        if {$pin eq "" && $lim > 0 && (![info exists bad($n)] || $act > [lindex $bad($n) 1])} { set bad($n) [list $lim $act] }
+    }
+    set new {}; set up 0; set buf 0; set left 0
+    foreach n [array names bad] {
+        lassign $bad($n) lim act
+        if {[catch {
+            set net [get_nets -quiet $n]
+            if {![sizeof_collection $net]} { set net [get_nets -hier -quiet $n] }
+            set p [index_collection [get_flat_pins -quiet -of_objects $net -filter "direction==out"] 0]
+            set c [get_cells -quiet -of_objects $p]; set to {}
+            if {[regexp {^(\S+)X([1-9]\d*)_([A-Z]+)$} [get_attribute $c ref_name] - b x vt]} {
+                foreach l [get_object_name [get_lib_cells -quiet "*/${b}X*_$vt"]] {
+                    if {[regexp "(?:^|/)${b}X(\\d+)_$vt\$" $l - y] && $y > $x && $y >= 1.05*$x*$act/$lim} { lappend to [list $y $l] }
+                }
+            }
+            if {[llength $to]} {
+                size_cell $c [lindex [lsort -integer -index 0 $to] 0 1]; incr up
+                # buffer clock bị tool khoá: to ra mà không dời được thì đè dây nguồn
+                if {[get_attribute $c physical_status] eq "application_fixed"} { set_attribute $c physical_status placed }
+                append_to_collection new $c
+            } else {
+                lassign [lindex [get_attribute $c bbox] 0] px py
+                foreach_in_collection s [get_flat_pins -quiet -of_objects $net -filter "direction==in"] {
+                    lassign [lindex [get_attribute $s bbox] 0] a b; set len [expr {abs($a-$px)+abs($b-$py)}]
+                    if {$len < 100} continue
+                    # buffer nằm cạnh cổng phát; nhánh dài quá sức buffer lớn nhất (đo khoảng 1100 um) thì lùi ra
+                    set x [expr {$len > 450 ? 32 : 8}]; set f [expr {max(0.02, 1-1100.0/$len)}]
+                    set c [add_buffer $s [get_object_name [index_collection [get_lib_cells "*/NBUFFX${x}_RVT"] 0]]]
+                    append_to_collection new $c; incr buf
+                    set_cell_location -coordinates [list [expr {$px+$f*($a-$px)}] [expr {$py+$f*($b-$py)}]] $c
+                }
+            }
+        } e]} { if {[incr left] == 1} { puts "WARNING: DRV $n: $e" } }
+    }
+    puts "ROUTE sửa DRV: [array size bad] dây, đổi cỡ $up, thêm buffer $buf, không sửa được $left"
+    if {![sizeof_collection $new]} { return 0 }
+    legalize_placement -cells $new
+    pg_connect
+    first_ok {route_eco -reroute modified_nets_first_then_others} {route_eco}
+    try_cmd {route_detail -incremental true -max_number_iterations 20}
+    return [sizeof_collection $new]
+}
+# hết DRV mà timing hoặc DRC hỏng theo thì route_opt một lượt rồi dọn DRV lần nữa
+proc drv_clean {} {
+    foreach k {1 2} {
+        foreach i {1 2 3} { if {[drv_count fix$k$i] <= 0 || ![drv_eco fix$k$i]} break }
+        if {$i == 1} return   ;# không đổi gì: timing, DRC để bước gọi tự xử
+        if {$k == 2 || ([timing_ok] && [drc_ok [lindex [route_check fix$k] 0]])} break
+        route_opt_margin
+        try_cmd {route_detail -incremental true -max_number_iterations 20}
+    }
+}
 proc st_route {} {
     foreach s {global track detail} { try_cmd {set_app_options -name route.$s.timing_driven -value true} }
     try_cmd {set_app_options -name route.global.effort_level -value high}
@@ -739,6 +799,7 @@ proc st_route {} {
         route_opt_margin
         if {![drc_ok $d] || ![ok0 $a]} { try_cmd {route_detail -incremental true -max_number_iterations 20} }
     }
+    drv_clean
     lassign [route_check route] d a; set v [drv_count route]
     try_cmd {report_qor > [file join $::R route_qor.rpt]}
     step_qor route 1 0; qor route drc $d
@@ -772,6 +833,7 @@ proc fill_all {} {
 proc unfill_all {} { try_cmd {remove_cells [get_cells -hier -quiet -filter "ref_name=~SHFILL* || ref_name=~DCAP*"]} }
 proc st_finish {} {
     # không giãn / nới dây như bản 45nm: đo trên FC thấy DRV 29 -> 71 -> 471
+    drv_clean   ;# chạy FROM=finish từ block route còn DRV; đã sạch thì chỉ đo một lần
     fill_all
     lassign [route_check finish] d a
     if {![timing_ok] || ![drc_ok $d]} {
@@ -779,6 +841,7 @@ proc st_finish {} {
         unfill_all
         route_opt_margin
         try_cmd {route_detail -incremental true -max_number_iterations 20}
+        drv_clean
         fill_all
         lassign [route_check finish2] d a
     }

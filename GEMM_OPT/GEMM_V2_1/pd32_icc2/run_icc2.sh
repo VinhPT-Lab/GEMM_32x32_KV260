@@ -68,6 +68,7 @@ st_preflight() {
 
 # NDM từ LEF + .db của EDK: $1 = sram | pad
 make_ndm() {
+    [ -s "$TECH_TF" ] || die "không thấy file công nghệ .tf (TECH_TF=[$TECH_TF]): kiểm SAED_REF=$SAED_REF còn thư mục tech không, hoặc đặt TECH_TF"
     local log=$R/log/$1lib.log; fresh "$log"
     echo ">> tạo NDM $1 bằng $LM_SHELL (xem trực tiếp: tail -F $log)"
     (cd "$R" && NDM_KIND=$1 $LM_SHELL -f "$ROOT/scripts/make_ndm.tcl" < /dev/null > "$log" 2>&1) || true
