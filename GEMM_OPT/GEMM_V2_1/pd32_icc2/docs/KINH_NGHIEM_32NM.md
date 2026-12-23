@@ -78,7 +78,8 @@ Die 4,656 mm², 835.002 cell tính cả filler. Hold gần như không còn dư:
 - GDS: cần đường dẫn GDS của cell, SRAM và bảng lớp.
 - DRC, LVS bằng bộ luật signoff riêng; sụt áp (IR drop); decap.
 - Công suất theo hoạt động thật; số hiện có là loại không dùng dạng sóng.
-- Vòng pad (`CHIP=1`) chưa chạy trên tool thật.
+- Vòng pad: đã dựng quanh lõi có sẵn bằng `tools/pad/`, chạy trên Fusion Compiler thật (23/12). DRC và antenna trong tool bằng 0, còn LVS 2, DRV 93, hold −0,008 ns; filler trong lõi đã gỡ và chưa lấp lại. Đường `CHIP=1` chạy từ đầu thì chưa chạy trên tool thật.
+- VDDIO của pad chưa có điện áp riêng: thêm sau bằng UPF bị tool từ chối vì thiết kế đang dùng miền nguồn mặc định. Muốn có thì phải khai miền nguồn từ đầu flow. Timing của pad vì vậy chưa chính xác.
 - Cách sửa DRV ở mục 2 mới có trong bản flow trên máy cá nhân: chưa chạy lại trọn từ đầu trên tool thật, chưa đưa vào repo.
 
 ## 7. Lưu và mở lại

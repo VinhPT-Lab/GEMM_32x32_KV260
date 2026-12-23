@@ -148,6 +148,13 @@ Khảo sát server cho bản full chip (có vòng pad), chỉ đọc, vài phút
 | Floorplan | lõi cách mép die `PAD_OFFSET=340` µm (pad 300 + 40 cho ring nguồn); hướng pad kiểm bằng vị trí chân PADIO so với chân vào lõi, sai thì lật cả cạnh, vẫn sai thì cổng chặn `fp` dừng |
 | Nguồn | lưới VDD/VSS kéo tới vòng pad (`stop: pad_ring`); cổng chặn chỉ trên VDD/VSS, VDDIO/VSSIO báo cáo riêng (`reports/pwr/*_io.rpt`) |
 
+Cách thứ hai, dựng vòng pad quanh lõi đã signoff, không phải chạy lại lõi (đã chạy trên Fusion Compiler thật, 23/12):
+1. Chép thư viện thiết kế của lõi thành `runs_chip/pad.nlib`, sửa `BLOCK_LOI` ở đầu `tools/pad/xep_pad.tcl`.
+2. Tự lập `tools/pad/pad_rieng.tcl` theo LEF của pad: bề ngang filler và vị trí thanh nguồn trong pad. Mẫu ở đầu hai script; số thật không đưa vào repo.
+3. Trong môi trường của `config.sh` với `CHIP=1`: `fc_shell -f tools/pad/xep_pad.tcl`, rồi `fc_shell -f tools/pad/noi_pad.tcl`. Kết quả là block `thu_pad2`; phần chưa sạch ở `docs/THONG_SO_32NM.md` mục 9.
+
+Vẽ ảnh dây từ DEF: `tools/ve_day/` (cách chạy ở đầu file).
+
 Thứ tự pad từng cạnh ở `PAD_SIDES` (`scripts/common.tcl`); đổi cạnh của một cổng thì sửa cả biến thể `_EW`/`_NS` trong `rtl/gemm_chip32.v` (ICC2 báo lỗi nếu lệch). `EDK_IO` trống thì tự tìm `~/PDK_SYNOPSYS/*/*/SAED32_EDK/lib/io_std`. Chưa có: GDS của pad, bond pad/bump.
 
 ## Cần sửa

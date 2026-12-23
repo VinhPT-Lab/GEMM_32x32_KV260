@@ -27,3 +27,4 @@
 !KV260_DEPLOY/*/app/*.dtbo
 !KV260_DEPLOY/LLAMA_CPP/*.tar.gz
 !**/SHA256SUMS
+**/pad_rieng.tcl

@@ -189,7 +189,11 @@ Cách nối chân nguồn SRAM là `m56`. DRC lưới nguồn 0, dây nguồn tr
 | Sụt áp (IR drop) | chưa chạy |
 | GDS | chưa xuất |
 | DRC, LVS bằng bộ luật signoff riêng | chưa chạy |
-| Vòng pad | đã xếp quanh lõi: 60 pad tín hiệu, 16 pad nguồn, die 2838,0 × 2837,5 µm = 8,053 mm² (đo). Chưa nối nguồn, chưa đi dây, chưa kiểm DRC/LVS |
+| Vòng pad | đã xếp quanh lõi: 60 pad tín hiệu, 16 pad nguồn, die 2838,0 × 2837,5 µm = 8,053 mm² (đo). Đã nối nguồn, đã đi dây tới lõi: DRC và antenna trong tool bằng 0, setup +0,097 ns. Chưa sạch: LVS còn 2, DRV còn 93, hold −0,008 ns. Các số ở mục khác là của riêng lõi |
+
+![Lõi và vòng pad, có ghi chú](chip_io_ghi_chu.jpg)
+
+Ảnh vẽ từ tọa độ dây thật (6,93 triệu đoạn dây và via) bằng `tools/ve_day/ve_day.py`. Dây trong lõi lấy từ bản lõi đã qua signoff trong tool, dây nối pad và dải nguồn lấy từ bản có vòng pad. Dây ở ảnh cả chip dày hơn thật, lưới nguồn trong lõi được ẩn. Bản không chữ: [chip_io_goc.jpg](chip_io_goc.jpg).
 
 ## 10. So với bản FPGA cùng RTL lõi
 | | KV260 (đo, Vivado 2022.2) | 32nm (đo) |
